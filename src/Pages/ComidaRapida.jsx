@@ -1,38 +1,70 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { API_BASE_URL } from '../config/api';
-import ProductCartControls from '../Components/ProductCartControls';
 import ProductCard from '../Components/ProductCard';
 
 const ComidaRapida = () => {
-  // 1. Estados para la lógica de carga y datos
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const API=`${API_BASE_URL}/products?category_id=3`;
-  // 2. Fetch para obtener productos de categoría 3 (Comida Rápida / Cena)
-  useEffect(() => {
-    // URL apuntando a tu backend con el filtro de categoría 3
 
-    fetch(API)
-      .then((response) => {
-        if (!response.ok) throw new Error('Error al conectar con la API');
-        return response.json();
-      })
-      .then((data) => {
-        setProducts(data);
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Error fetching fast food:", err);
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/products?action=get_all`);
+        const result = await response.json();
+
+        if (!result.success) {
+          throw new Error(result.error || 'Error al cargar productos');
+        }
+
+        // Filtrar solo categoría 3 (Comida Rápida)
+        const comidaRapida = result.data
+          .filter(product => Number(product.category_id) === 3)
+          .map(product => ({
+            ...product,
+            precio: Number(product.precio),
+            descuento: Number(product.descuento || 0),
+            image_url: product.image_url
+              ? `${API_BASE_URL.replace('/api', '')}${product.image_url}`
+              : ''
+          }));
+
+        setProducts(comidaRapida);
+      } catch (err) {
+        console.error("Error fetching comida rápida:", err);
         setError(err.message);
+      } finally {
         setLoading(false);
-      });
+      }
+    };
+
+    fetchProducts();
   }, []);
 
-  // Manejo de estados de carga
-  if (loading) return <div className="text-center pt-40 text-[var(--letra)]">Cargando delicias rápidas...</div>;
-  if (error) return <div className="text-center pt-40 text-red-500">Error: {error}</div>;
+  if (loading) {
+    return (
+      <div className="text-center pt-40 text-[var(--letra)]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-500 mx-auto mb-4"></div>
+        Cargando delicias rápidas...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center pt-40 text-red-500">
+        Error: {error}
+      </div>
+    );
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="text-center pt-40 text-[var(--letra)]">
+        No hay productos de comida rápida disponibles por el momento.
+      </div>
+    );
+  }
 
   return (
     <section className="min-h-screen bg-[var(--body)] pt-28 pb-12 px-4 lg:px-8">
@@ -48,8 +80,12 @@ const ComidaRapida = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 lg:gap-12">
           {products.map((item) => (
-        <ProductCard key={item.product_id} item={item} />
-      ))}
+            <ProductCard
+              key={item.product_id}
+              item={item}
+              basePath="/product"
+            />
+          ))}
         </div>
       </div>
     </section>

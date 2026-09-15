@@ -40,10 +40,12 @@ const CartPage = () => {
       total: discountTotalPrice.toFixed(2),
       total_items: totalItems
     };
+
+    console.log('Datos de orden para pagar:', orderData);
+    // Aquí puedes redirigir a la página de pago o enviar la orden al backend
   };
 
   return (
-    /* ✅ DIV UNIVERSAL - SIN CAMBIOS */
     <div className="min-h-screen flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 xl:p-12 mt-20 bg-gradient-to-br from-[var(--body)] to-[var(--body2)] text-[var(--letra)]">
       
       <div className="w-full max-w-sm sm:max-w-md md:max-w-lg lg:max-w-2xl xl:max-w-4xl mx-auto bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl shadow-2xl p-4 sm:p-6 md:p-8 lg:p-12">
@@ -114,39 +116,37 @@ const CartPage = () => {
                     </div>
                     
                     <div className="flex flex-col sm:flex-row items-center sm:items-center gap-6 sm:gap-4 mt-2 sm:mt-0 w-full sm:w-auto">
-
-<div className="flex items-center sm:w-auto h-20 gap-2 bg-white/20 backdrop-blur-sm rounded-xl p-2 sm:p-3">
-  <button
-    onClick={(e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      updateQuantity(item.id, Math.max(1, (item.quantity || 1) - 1));
-    }}
-    className="flex p-2 px-5 sm:w-10 sm:h-10 sm:flex-none bg-[var(--primario)] text-white rounded-lg flex items-center justify-center text-3xl sm:text-lg hover:bg-[var(--segundario)] transition-all aspect-square"
-    type="button"
-  >
-    -
-  </button>
-  
-  {/* 🆕 INPUT CLICK-TO-EDIT */}
-  <QuantityInput 
-    quantity={item.quantity || 1} 
-    onChange={(newQty) => updateQuantity(item.id, newQty)}
-    className="w-14 sm:w-16 text-center text-lg sm:text-xl font-bold bg-white/30 rounded-lg h-10 min-w-[2.5rem]"
-  />
-  
-  <button
-    onClick={(e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      updateQuantity(item.id, (item.quantity || 1) + 1);
-    }}
-    className="flex p-2 px-5 sm:w-10 sm:h-10 sm:flex-none bg-[var(--primario)] text-white rounded-lg flex items-center justify-center text-sm sm:text-lg hover:bg-green-700 transition-all aspect-square"
-    type="button"
-  >
-    +
-  </button>
-</div>
+                      <div className="flex items-center sm:w-auto h-20 gap-2 bg-white/20 backdrop-blur-sm rounded-xl p-2 sm:p-3">
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            updateQuantity(item.id, Math.max(1, (item.quantity || 1) - 1));
+                          }}
+                          className="flex p-2 px-5 sm:w-10 sm:h-10 sm:flex-none bg-[var(--primario)] text-white rounded-lg flex items-center justify-center text-3xl sm:text-lg hover:bg-[var(--segundario)] transition-all aspect-square"
+                          type="button"
+                        >
+                          -
+                        </button>
+                        
+                        <QuantityInput 
+                          quantity={item.quantity || 1} 
+                          onChange={(newQty) => updateQuantity(item.id, newQty)}
+                          className="w-14 sm:w-16 text-center text-lg sm:text-xl font-bold bg-white/30 rounded-lg h-10 min-w-[2.5rem]"
+                        />
+                        
+                        <button
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            updateQuantity(item.id, (item.quantity || 1) + 1);
+                          }}
+                          className="flex p-2 px-5 sm:w-10 sm:h-10 sm:flex-none bg-[var(--primario)] text-white rounded-lg flex items-center justify-center text-sm sm:text-lg hover:bg-green-700 transition-all aspect-square"
+                          type="button"
+                        >
+                          +
+                        </button>
+                      </div>
                       
                       <button
                         onClick={(e) => {
@@ -164,7 +164,7 @@ const CartPage = () => {
               })}
             </div>
 
-            {/* ✅ TOTAL - SIN CAMBIOS ESTRUCTURA */}
+            {/* ✅ TOTAL */}
             <div className="border-t-2 border-white/30 pt-6 sm:pt-8">
               <div className="mx-auto max-w-sm sm:max-w-md md:w-80 lg:w-96 bg-[var(--primario)]/20 backdrop-blur-xl rounded-2xl p-4 sm:p-6 border border-white/20 shadow-2xl">
                 <div className="space-y-2 sm:space-y-3 text-center">
@@ -173,7 +173,6 @@ const CartPage = () => {
                     <strong className="text-xl">{totalItems}</strong>
                   </div>
                   
-                  {/* ✅ AHORRO SOLO SI EXISTE */}
                   {descuentoTotal > 0 && (
                     <div className="flex justify-between text-sm sm:text-base text-green-400 font-semibold">
                       <span>🎉 Ahorro total:</span>

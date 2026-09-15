@@ -1,41 +1,70 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { API_BASE_URL } from '../config/api';
-import ProductCartControls from '../Components/ProductCartControls';
 import ProductCard from "../Components/ProductCard";
 
 const Almuerzos = () => {
-  // 1. Estados para manejar los datos, la carga y posibles errores
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-      // Usamos el category_id=2 para filtrar los almuerzos
-
-  const API=`${API_BASE_URL}/products?category_id=2`;
-  // 2. useEffect para llamar a la API al cargar el componente
   useEffect(() => {
-    fetch(API)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Error al conectar con el servidor');
+    const fetchProducts = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/products?action=get_all`);
+        const result = await response.json();
+
+        if (!result.success) {
+          throw new Error(result.error || 'Error al cargar productos');
         }
-        return response.json();
-      })
-      .then((data) => {
-        setProducts(data); // Guardamos la lista de almuerzos
-        setLoading(false);
-      })
-      .catch((err) => {
-        console.error("Error fetching lunches:", err);
+
+        // Filtrar solo categoría 2 (Almuerzos)
+        const almuerzos = result.data
+          .filter(product => Number(product.category_id) === 2)
+          .map(product => ({
+            ...product,
+            precio: Number(product.precio),
+            descuento: Number(product.descuento || 0),
+            image_url: product.image_url
+              ? `${API_BASE_URL.replace('/api', '')}${product.image_url}`
+              : ''
+          }));
+
+        setProducts(almuerzos);
+      } catch (err) {
+        console.error("Error fetching almuerzos:", err);
         setError(err.message);
+      } finally {
         setLoading(false);
-      });
+      }
+    };
+
+    fetchProducts();
   }, []);
 
-  // Manejo de estados visuales
-  if (loading) return <div className="text-center pt-40 text-[var(--letra)]">Cargando almuerzos...</div>;
-  if (error) return <div className="text-center pt-40 text-red-500">Error: {error}</div>;
+  if (loading) {
+    return (
+      <div className="text-center pt-40 text-[var(--letra)]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-500 mx-auto mb-4"></div>
+        Cargando almuerzos...
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="text-center pt-40 text-red-500">
+        Error: {error}
+      </div>
+    );
+  }
+
+  if (products.length === 0) {
+    return (
+      <div className="text-center pt-40 text-[var(--letra)]">
+        No hay almuerzos disponibles por el momento.
+      </div>
+    );
+  }
 
   return (
     <section className="min-h-screen bg-[var(--body)] pt-28 pb-12 px-4 lg:px-8">
@@ -52,8 +81,12 @@ const Almuerzos = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 lg:gap-12">
           {products.map((item) => (
-        <ProductCard key={item.product_id} item={item} />
-      ))}
+            <ProductCard
+              key={item.product_id}
+              item={item}
+              basePath="/product"
+            />
+          ))}
         </div>
       </div>
     </section>

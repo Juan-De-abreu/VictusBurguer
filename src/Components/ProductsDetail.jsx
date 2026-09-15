@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-void motion;
 import axios from 'axios';
 import { API_BASE_URL } from '../config/api';
 import { useCart } from '../contexts/CartContext';
@@ -15,35 +14,62 @@ const ProductDetail = () => {
   const { cart, addToCart, updateQuantity } = useCart();
 
   const [product, setProduct] = useState(null);
+  const [ingredients, setIngredients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
   const [favorites, setFavorites] = useState([]);
   const [pendingFavorite, setPendingFavorite] = useState(null);
 
+  // Cargar producto e ingredientes
   useEffect(() => {
-    const API = `${API_BASE_URL}/products?product_id=${productId}`;
+    const fetchProductAndIngredients = async () => {
+      try {
+        // 1. Obtener producto con ingredientes en una sola petición
+        const response = await fetch(
+          `${API_BASE_URL}/products?action=get_product_with_ingredients&product_id=${productId}`
+        );
+        const result = await response.json();
 
-    fetch(API)
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && (data.product_id || (Array.isArray(data) && data.length > 0))) {
-          const activeProduct = data.product_id ? data : data[0];
-          setProduct(activeProduct);
+        console.log('Respuesta del backend:', result);
 
-          const itemId = activeProduct.product_id ?? activeProduct.id ?? Number(productId);
-          const existing = cart.find((item) => item.id === itemId);
-          const initialQty = existing && existing.quantity > 0 ? Number(existing.quantity) : 1;
-
-          setQuantity(initialQty);
+        if (!result.success || !result.data) {
+          throw new Error(result.error || 'Error al cargar producto');
         }
+
+        const productData = result.data.product;
+        const ingredientsData = result.data.ingredients;
+
+        if (!productData) {
+          throw new Error('Producto no encontrado');
+        }
+
+        setProduct({
+          ...productData,
+          precio: Number(productData.precio || 0),
+          descuento: Number(productData.descuento || 0),
+          image_url: productData.image_url
+            ? `${API_BASE_URL.replace('/api', '')}${productData.image_url}`
+            : ''
+        });
+
+        setIngredients(ingredientsData || []);
+
+        // 2. Establecer cantidad inicial del carrito
+        const itemId = productData.product_id ?? productData.id ?? Number(productId);
+        const existing = cart.find((item) => item.id === itemId);
+        const initialQty = existing && existing.quantity > 0 ? Number(existing.quantity) : 1;
+        setQuantity(initialQty);
+      } catch (err) {
+        console.error('Error detallado:', err);
+      } finally {
         setLoading(false);
-      })
-      .catch((err) => {
-        console.error('Error:', err);
-        setLoading(false);
-      });
+      }
+    };
+
+    fetchProductAndIngredients();
   }, [productId, cart]);
 
+  // Cargar favoritos
   useEffect(() => {
     const loadFavorites = async () => {
       if (!user?.user_id && !user?.id) {
@@ -64,6 +90,7 @@ const ProductDetail = () => {
     loadFavorites();
   }, [user]);
 
+  // Procesar favorito pendiente
   useEffect(() => {
     const runPendingFavorite = async () => {
       if (!user || !pendingFavorite) return;
@@ -71,7 +98,7 @@ const ProductDetail = () => {
       try {
         const userId = user.user_id || user.id;
 
-        await axios.post(`${API_BASE_URL}/favorites.php`, {
+        await axios.post(`${API_BASE_URL}/favorites`, {
           id_user: userId,
           id_product: pendingFavorite.id
         });
@@ -90,7 +117,9 @@ const ProductDetail = () => {
   }, [user, pendingFavorite, navigate, location.state, productId]);
 
   const itemId = product?.product_id ?? product?.id ?? Number(productId);
-  const isFavorite = favorites.some((item) => Number(item.id_product || item.product_id || item.id) === Number(itemId));
+  const isFavorite = favorites.some(
+    (item) => Number(item.id_product || item.product_id || item.id) === Number(itemId)
+  );
 
   const handleAddToCart = () => {
     if (!product) return;
@@ -210,6 +239,11 @@ const ProductDetail = () => {
     );
   }
 
+  const precioConDescuento = product.descuento > 0
+    ? product.precio * (1 - product.descuento / 100)
+    : product.precio;
+
+  const total = (quantity * precioConDescuento).toFixed(2);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[var(--body)] to-[var(--body2)] py-12 lg:py-24">
@@ -272,17 +306,17 @@ const ProductDetail = () => {
               >
                 <div className="flex items-baseline gap-4">
                   <span className="text-5xl lg:text-6xl font-black text-[var(--segundario)]">
-                    {product.descuento ? `$${product.precio * (1 - product.descuento / 100)}` : `$${product.precio}`}
+                    ${precioConDescuento.toFixed(2)}
                   </span>
-                  {product.descuento && (
-                    <span className="text-2xl text-[var(--letra)]/60 line-through">
-                      {product.precio}
-                    </span>
-                  )}
-                  {product.descuento && (
-                    <span className="bg-green-500 text-[var(--letra)] px-3 py-1 rounded-full text-sm font-bold">
-                      {product.descuento}% OFF
-                    </span>
+                  {product.descuento > 0 && (
+                    <>
+                      <span className="text-2xl text-[var(--letra)]/60 line-through">
+                        ${product.precio.toFixed(2)}
+                      </span>
+                      <span className="bg-green-500 text-[var(--letra)] px-3 py-1 rounded-full text-sm font-bold">
+                        {product.descuento}% OFF
+                      </span>
+                    </>
                   )}
                 </div>
 
@@ -290,7 +324,7 @@ const ProductDetail = () => {
                   <label className="text-lg font-semibold text-[var(--letra)]">Cantidad</label>
                   <div className="flex items-center bg-[var(--body2)]/50 backdrop-blur-sm rounded-2xl p-1 border border-[var(--segundario)]/30">
                     <button
-                      onClick={() => setQuantity(Math.max(0, quantity - 1))}
+                      onClick={() => setQuantity(Math.max(1, quantity - 1))}
                       className="w-12 h-12 flex items-center justify-center text-xl font-bold text-[var(--letra)] hover:text-[var(--segundario)] transition-colors"
                     >
                       -
@@ -307,11 +341,11 @@ const ProductDetail = () => {
 
                 <div className="py-3">
                   <label className="text-lg font-semibold text-[var(--letra)]">
-                    Total: <span className="text-[var(--segundario)] text-2xl font-black">${(quantity * (product.precio * (1 - (product.descuento || 0) / 100))).toFixed(2)}</span>
+                    Total: <span className="text-[var(--segundario)] text-2xl font-black">${total}</span>
                   </label>
-                  {product.descuento && (
+                  {product.descuento > 0 && (
                     <span className="text-2xl ml-2 text-[var(--letra)]/60 line-through">
-                      {quantity * product.precio}
+                      ${(quantity * product.precio).toFixed(2)}
                     </span>
                   )}
                 </div>
@@ -326,50 +360,60 @@ const ProductDetail = () => {
                     🛒 Agregar al Carrito
                   </motion.button>
 
-                   <motion.button
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        className={`py-5 px-8 rounded-3xl font-black text-xl shadow-2xl hover:shadow-3xl transition-all duration-300 border ${
-          isFavorite
-            ? 'bg-transparent border-red-500 text-red-500'
-            : 'bg-gradient-to-r from-gray-800 to-gray-900 hover:from-gray-900 hover:to-black text-[var(--letra)] border-gray-600/50'
-        }`}
-        onClick={handleFavorite}
-      >
-        {isFavorite ? '❤️ eliminar' : '❤️ A Favoritos'}
-      </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    className={`py-5 px-8 rounded-3xl font-black text-xl shadow-2xl hover:shadow-3xl transition-all duration-300 border ${
+                      isFavorite
+                        ? 'bg-transparent border-red-500 text-red-500'
+                        : 'bg-gradient-to-r from-gray-800 to-gray-900 hover:from-gray-900 hover:to-black text-[var(--letra)] border-gray-600/50'
+                    }`}
+                    onClick={handleFavorite}
+                  >
+                    {isFavorite ? '❤️ Eliminar' : '❤️ A Favoritos'}
+                  </motion.button>
                 </div>
               </motion.div>
             </div>
           </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-            className="px-8 lg:px-12 pb-12 pt-8 border-t border-[var(--body2)]/50 bg-[var(--body2)]/30"
+         {/* INGREDIENTES REALES */}
+<motion.div
+  initial={{ opacity: 0, y: 30 }}
+  animate={{ opacity: 1, y: 0 }}
+  transition={{ delay: 0.5 }}
+  className="px-8 lg:px-12 pb-12 pt-8 border-t border-[var(--body2)]/50 bg-[var(--body2)]/30"
+>
+  <h2 className="text-3xl font-black mb-8 text-center text-[var(--letra)]">
+    📝 Ingredientes
+  </h2>
+
+  {ingredients.length > 0 ? (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-4xl mx-auto">
+      {ingredients.map((ing, index) => {
+        console.log('Ingrediente:', ing); // Debug
+
+        return (
+          <div
+            key={`${ing.item_id}-${index}`}
+            className="border border-[var(--segundario)]/30 p-6 rounded-2xl shadow-lg bg-[var(--body)]"
           >
-            <h2 className="text-3xl font-black mb-8 text-center text-[var(--letra)]">📝 Ingredientes</h2>
-            <div className="prose prose-lg max-w-none text-center">
-              <p className="text-xl text-[var(--letra)]/90 leading-relaxed mb-8 max-w-2xl mx-auto">
-                {product.descripcion || 'Hamburguesa premium con ingredientes frescos del día. Pan artesanal, carne 100% Angus, queso cheddar derretido, vegetales crujientes y nuestra salsa secreta que la hace irresistible.'}
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                <div className="border border-[var(--segundario)]/30 p-6 rounded-2xl shadow-lg bg-[var(--body)]">
-                  <h3 className="text-xl font-bold text-[var(--letra)] mb-3">🥩 Carne Premium</h3>
-                  <p className="text-[var(--letra)]/80">100% Angus seleccionada</p>
-                </div>
-                <div className="border border-[var(--segundario)]/30 p-6 rounded-2xl shadow-lg bg-[var(--body)]">
-                  <h3 className="text-xl font-bold text-[var(--letra)] mb-3">🍞 Pan Artesanal</h3>
-                  <p className="text-[var(--letra)]/80">Horneado diariamente</p>
-                </div>
-                <div className="border border-[var(--segundario)]/30 p-6 rounded-2xl shadow-lg bg-[var(--body)]">
-                  <h3 className="text-xl font-bold text-[var(--letra)] mb-3">🌿 Fresco Siempre</h3>
-                  <p className="text-[var(--letra)]/80">Ingredientes del día</p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
+            <h3 className="text-xl font-bold text-[var(--letra)] mb-3">
+              {ing.nombre}
+            </h3>
+            <p className="text-[var(--letra)]/80">
+              {ing.quantity_required} {ing.unit}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  ) : (
+    <p className="text-center text-[var(--letra)]/70 text-lg">
+      No hay información de ingredientes disponible para este producto.
+    </p>
+  )}
+</motion.div>
         </motion.div>
       </div>
     </div>

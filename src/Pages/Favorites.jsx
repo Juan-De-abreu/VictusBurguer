@@ -8,6 +8,7 @@ const Favorites = () => {
   const { user } = useAuth();
 
   const [favorites, setFavorites] = useState([]);
+  const [favoriteProducts, setFavoriteProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -18,28 +19,66 @@ const Favorites = () => {
     if (!userId) {
       setLoading(false);
       setFavorites([]);
+      setFavoriteProducts([]);
       return;
     }
 
-    fetch(API)
-      .then((response) => {
+    const fetchFavorites = async () => {
+      try {
+        const response = await fetch(API);
         if (!response.ok) throw new Error('Error al conectar con la API');
-        return response.json();
-      })
-      .then((data) => {
-        setFavorites(data.data || []);
-        setLoading(false);
-      })
-      .catch((err) => {
+        
+        const result = await response.json();
+        
+        if (!result.success) {
+          throw new Error(result.error || 'Error al cargar favoritos');
+        }
+
+        const favoritesData = result.data || [];
+        setFavorites(favoritesData);
+
+        // Obtener detalles de cada producto favorito
+        const productsPromises = favoritesData.map(async (fav) => {
+          const productId = fav.id_product || fav.product_id || fav.id;
+          
+          const productRes = await fetch(
+            `${API_BASE_URL}/products?action=get_product_with_ingredients&product_id=${productId}`
+          );
+          const productResult = await productRes.json();
+
+          if (productResult.success && productResult.data?.product) {
+            return {
+              ...productResult.data.product,
+              precio: Number(productResult.data.product.precio || 0),
+              descuento: Number(productResult.data.product.descuento || 0),
+              image_url: productResult.data.product.image_url
+                ? `${API_BASE_URL.replace('/api', '')}${productResult.data.product.image_url}`
+                : ''
+            };
+          }
+
+          return null;
+        });
+
+        const products = await Promise.all(productsPromises);
+        const validProducts = products.filter(p => p !== null);
+
+        setFavoriteProducts(validProducts);
+      } catch (err) {
         console.error('Error fetching favorites:', err);
         setError(err.message);
+      } finally {
         setLoading(false);
-      });
+      }
+    };
+
+    fetchFavorites();
   }, [userId]);
 
   if (loading) {
     return (
       <div className="text-center pt-40 text-[var(--letra)]">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-500 mx-auto mb-4"></div>
         Cargando tus favoritos...
       </div>
     );
@@ -86,7 +125,7 @@ const Favorites = () => {
           </p>
         </div>
 
-        {favorites.length === 0 ? (
+        {favoriteProducts.length === 0 ? (
           <div className="text-center py-20">
             <h3 className="text-2xl font-bold text-[var(--letra)] mb-3">
               Aún no tienes favoritos
@@ -103,8 +142,12 @@ const Favorites = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 lg:gap-12">
-            {favorites.map((item) => (
-              <ProductCard key={item.id || item.id_product} item={item} />
+            {favoriteProducts.map((item) => (
+              <ProductCard
+                key={item.product_id}
+                item={item}
+                basePath="/product"
+              />
             ))}
           </div>
         )}

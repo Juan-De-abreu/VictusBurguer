@@ -589,12 +589,12 @@ const MenuAjustes = () => {
   return (
     <div className="min-h-screen p-4 md:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 md:mb-8">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6 md:mb-8 mt-10">
           <h1 className="text-3xl md:text-4xl font-black text-white">
             🍔 Ajustes Menú
           </h1>
 
-          <div className="flex flex-wrap gap-3">
+          <div className="flex md:flex-wrap p-2 gap-3">
             <button
               type="button"
               onClick={() => openCategoryModal()}
@@ -624,11 +624,11 @@ const MenuAjustes = () => {
               No hay categorías creadas.
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
               {categories.map((category) => (
                 <div
                   key={category.category_id}
-                  className="bg-[var(--primario)]/80 rounded-3xl p-4 md:p-6 shadow-xl flex justify-between items-center"
+                  className="bg-[var(--primario)]/80 rounded-3xl p-4 md:p-6 shadow-xl md:flex justify-between items-center"
                 >
                   <div>
                     <h3 className="text-lg md:text-xl font-bold text-white capitalize">
@@ -640,11 +640,11 @@ const MenuAjustes = () => {
                     </p>
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex gap-4 justify-center mt-4">
                     <button
                       type="button"
                       onClick={() => openCategoryModal(category)}
-                      className="bg-blue-600 hover:bg-blue-700 text-white px-3 md:px-4 py-2 rounded-xl font-bold transition-colors text-sm md:text-base"
+                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 md:px-4 py-3 rounded-xl font-bold transition-colors text-sm md:text-base"
                       title="Editar categoría"
                     >
                       ✏️
@@ -653,7 +653,7 @@ const MenuAjustes = () => {
                     <button
                       type="button"
                       onClick={() => handleDeleteCategory(category.category_id)}
-                      className="bg-red-600 hover:bg-red-700 text-white px-3 md:px-4 py-2 rounded-xl font-bold transition-colors text-sm md:text-base"
+                      className="bg-red-600 hover:bg-red-700 text-white px-4 md:px-4 py-3 rounded-xl font-bold transition-colors text-sm md:text-base"
                       title="Eliminar categoría"
                     >
                       🗑️
@@ -667,7 +667,7 @@ const MenuAjustes = () => {
 
         {/* PRODUCTOS */}
         <div>
-          <h2 className="text-xl md:text-2xl font-black text-white mb-4">
+          <h2 className="text-2xl md:text-3xl font-black text-white mb-4">
             🍔 Productos
           </h2>
 
@@ -680,38 +680,50 @@ const MenuAjustes = () => {
               {products.map((product) => (
                 <div
                   key={product.product_id}
-                  className="bg-[var(--primario)]/90 rounded-3xl overflow-hidden shadow-xl"
+                  className="bg-[var(--primario)]/90 rounded-3xl overflow-hidden shadow-xl flex flex-col h-full"
                 >
-                  {product.image_url && (
-                    <img
-                      src={`${IMAGE_BASE_URL}${product.image_url}`}
-                      alt={product.nombre}
-                      className="w-full h-40 md:h-48 object-cover"
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none';
-                      }}
-                    />
-                  )}
+                  {/* IMAGEN O PLACEHOLDER */}
+                  <div className="w-full h-40 md:h-48 bg-black/30 flex items-center justify-center overflow-hidden">
+                    {product.image_url ? (
+                      <img
+                        src={`${IMAGE_BASE_URL}${product.image_url}`}
+                        alt={product.nombre}
+                        className="w-full h-full object-cover"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none';
+                          event.currentTarget.parentElement.classList.add('bg-black/50');
+                          event.currentTarget.parentElement.innerHTML =
+                            '<span class="text-white/60 text-sm font-bold">Sin img</span>';
+                        }}
+                      />
+                    ) : (
+                      <span className="text-white/60 text-sm font-bold">Sin img</span>
+                    )}
+                  </div>
 
-                  <div className="p-4 md:p-6">
-                    <h3 className="text-xl md:text-2xl font-black text-white mb-2">
+                  {/* CONTENIDO */}
+                  <div className="p-3 md:p-5 flex flex-col flex-1">
+                    <h3 className="text-xl md:text-2xl font-black text-white line-clamp min-h-[3.5rem]">
                       {product.nombre}
                     </h3>
 
-                    <p className="text-white/70 text-xs md:text-sm mb-4 capitalize">
+                    <p className="text-white/70 text-xs md:text-sm capitalize min-h-[1.25rem]">
                       {product.nombre_categoria || 'Sin categoría'}
+                      
                     </p>
-
-                    <div className="flex justify-between items-center">
-                      <span className="text-2xl md:text-3xl font-bold text-white">
+                    <span className="text-2xl md:text-3xl mb-3 font-bold text-white">
                         ${product.precio}
                       </span>
+                    
 
-                      <div className="flex gap-2">
+                    <div className="mt-auto flex justify-between items-center">
+                      
+
+                      <div className="flex gap-4 mx-auto">
                         <button
                           type="button"
                           onClick={() => openModal(product)}
-                          className="bg-blue-600 hover:bg-blue-700 text-white px-3 md:px-4 py-2 rounded-xl font-bold transition-colors text-sm md:text-base"
+                          className="bg-blue-600 hover:bg-blue-700 text-white px-14 md:px-4 py-3 rounded-xl font-bold transition-colors text-sm md:text-base"
                         >
                           ✏️
                         </button>
@@ -719,7 +731,7 @@ const MenuAjustes = () => {
                         <button
                           type="button"
                           onClick={() => handleDeleteProduct(product.product_id)}
-                          className="bg-red-600 hover:bg-red-700 text-white px-3 md:px-4 py-2 rounded-xl font-bold transition-colors text-sm md:text-base"
+                          className="bg-red-600 hover:bg-red-700 text-white px-14 md:px-4 py-3 rounded-xl font-bold transition-colors text-sm md:text-base"
                         >
                           🗑️
                         </button>

@@ -1,11 +1,11 @@
 -- phpMyAdmin SQL Dump
--- version 5.2.1
+-- version 5.2.3
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1:3306
--- Tiempo de generación: 04-09-2026 a las 22:59:29
--- Versión del servidor: 9.1.0
--- Versión de PHP: 8.3.14
+-- Tiempo de generación: 15-09-2026 a las 23:10:57
+-- Versión del servidor: 8.4.7
+-- Versión de PHP: 8.3.28
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -142,14 +142,14 @@ CREATE TABLE IF NOT EXISTS `favorites` (
   PRIMARY KEY (`id`),
   KEY `id_product` (`id_product`),
   KEY `id_user` (`id_user`)
-) ENGINE=MyISAM AUTO_INCREMENT=12 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `favorites`
 --
 
 INSERT INTO `favorites` (`id`, `id_product`, `id_user`) VALUES
-(11, 8, 12);
+(12, 1, 12);
 
 -- --------------------------------------------------------
 
@@ -751,11 +751,11 @@ CREATE TABLE IF NOT EXISTS `products` (
 --
 
 INSERT INTO `products` (`product_id`, `category_id`, `nombre`, `descripcion`, `precio`, `descuento`, `is_trending`, `image_url`) VALUES
-(1, 1, 'Arepa Pabellón', 'Arepa rellena con carne mechada, caraotas negras, tajadas y queso blanco rallado.', 5.50, 50, 1, 'https://img.dbburguer.com/desayunos/arepa_pabellon.jpg'),
-(2, 1, 'Desayuno Americano', 'Dos huevos fritos, tocineta crujiente, pan tostado y mermelada de la casa.', 7.00, 0, 0, 'https://img.dbburguer.com/desayunos/americano.jpg'),
-(3, 1, 'Empanadas Trio', 'Set de 3 empanadas (queso, carne y pollo) acompañadas con salsa guasacaca.', 4.50, 50, 1, 'https://img.dbburguer.com/desayunos/empanadas.jpg'),
-(4, 3, 'Burger Clásica', 'Carne de res 150g, queso cheddar, lechuga fresh, tomate y cebolla morada.', 8.50, 50, 0, 'https://img.dbburguer.com/almuerzos/burger_clasica.jpg'),
-(5, 2, 'Crispy Chicken Sandwich', 'Pechuga de pollo apanada, salsa de miel y mostaza, pepinillos y pan brioche.', 9.00, 0, 1, 'https://img.dbburguer.com/almuerzos/chicken_crispy.jpg'),
+(1, 1, 'Arepa Pabellón', 'Arepa rellena con carne mechada, caraotas negras, tajadas y queso blanco rallado.', 5.50, 50, 1, '/uploads/products/product_6aa9b5fdb567a3_42535301_webp'),
+(2, 1, 'Desayuno Americano', 'Dos huevos fritos, tocineta crujiente, pan tostado y mermelada de la casa.', 7.00, 0, 0, '/uploads/products/product_6aa9b5ec401cb1_64980645_webp'),
+(3, 1, 'Empanadas Trio', 'Set de 3 empanadas (queso, carne y pollo) acompañadas con salsa guasacaca.', 4.50, 50, 1, '/uploads/products/product_6aa9b50e05ef30_65208514_webp'),
+(4, 3, 'Burger Clásica', 'Carne de res 150g, queso cheddar, lechuga fresh, tomate y cebolla morada.', 8.50, 50, 0, '/uploads/products/product_6aa9b4fe5c60d0_83931253_webp'),
+(5, 2, 'Crispy Chicken Sandwich', 'Pechuga de pollo apanada, salsa de miel y mostaza, pepinillos y pan brioche.', 9.00, 0, 1, '/uploads/products/product_6aa9b4cd24b698_33090111_webp'),
 (6, 2, 'Combo Ejecutivo Burguer', 'Hamburguesa sencilla con papas fritas y bebida de 350ml.', 16.00, 26, 0, '/uploads/products/product_6a98c5aa083350_20651349_webp'),
 (7, 3, 'The Monster Burguer', 'Doble carne de res (300g total), doble tocino, huevo frito, aros de cebolla y salsa especial.', 14.00, 100, 1, '/uploads/products/6a98bf85ee6b1.webp'),
 (8, 3, 'BBQ Bacon Burguer', 'Carne de res, bañado en salsa BBQ artesanal, cebolla caramelizada y mucho tocino.', 11.50, 0, 1, '/uploads/products/6a98c0b717fb6.webp'),
@@ -832,25 +832,25 @@ CREATE TABLE IF NOT EXISTS `product_ingredients` (
 --
 
 INSERT INTO `product_ingredients` (`product_ingredient_id`, `product_id`, `item_id`, `quantity_required`, `unit`, `active`, `created_at`, `updated_at`) VALUES
-(1, 1, 1, 0.15, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(2, 1, 4, 0.05, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(3, 1, 5, 0.03, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(4, 1, 6, 0.10, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(5, 2, 1, 0.10, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(6, 2, 6, 0.15, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(7, 2, 7, 0.05, 'litro', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(8, 3, 1, 0.08, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(9, 3, 6, 0.10, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(10, 3, 7, 0.08, 'litro', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(11, 4, 1, 0.15, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(12, 4, 2, 1.00, 'unid', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(13, 4, 3, 1.00, 'unid', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(14, 4, 4, 0.05, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(15, 4, 5, 0.03, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(16, 5, 2, 1.00, 'unid', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(17, 5, 3, 1.00, 'unid', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(18, 5, 5, 0.03, 'kg', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
-(19, 5, 8, 0.03, 'litro', 1, '2026-08-26 14:51:38', '2026-08-26 14:51:38'),
+(1, 1, 1, 0.15, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:10'),
+(2, 1, 4, 0.05, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:10'),
+(3, 1, 5, 0.03, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:10'),
+(4, 1, 6, 0.10, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:10'),
+(5, 2, 1, 0.10, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:31'),
+(6, 2, 6, 0.15, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:31'),
+(7, 2, 7, 0.05, 'litro', 0, '2026-08-26 14:51:38', '2026-09-15 21:16:31'),
+(8, 3, 1, 0.08, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:20'),
+(9, 3, 6, 0.10, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:20'),
+(10, 3, 7, 0.08, 'litro', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:20'),
+(11, 4, 1, 0.15, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:02'),
+(12, 4, 2, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:02'),
+(13, 4, 3, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:02'),
+(14, 4, 4, 0.05, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:02'),
+(15, 4, 5, 0.03, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:13:02'),
+(16, 5, 2, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-15 21:12:15'),
+(17, 5, 3, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-15 21:12:15'),
+(18, 5, 5, 0.03, 'kg', 0, '2026-08-26 14:51:38', '2026-09-15 21:12:15'),
+(19, 5, 8, 0.03, 'litro', 0, '2026-08-26 14:51:38', '2026-09-15 21:12:15'),
 (20, 6, 1, 0.12, 'kg', 0, '2026-08-26 14:51:38', '2026-09-03 00:53:26'),
 (21, 6, 2, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-03 00:53:26'),
 (22, 6, 3, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-03 00:53:26'),
@@ -870,7 +870,7 @@ INSERT INTO `product_ingredients` (`product_ingredient_id`, `product_id`, `item_
 (36, 10, 2, 1.00, 'unid', 0, '2026-08-26 14:51:38', '2026-09-01 00:56:56'),
 (37, 10, 6, 0.10, 'kg', 0, '2026-08-26 14:51:38', '2026-09-01 00:56:56'),
 (38, 10, 8, 0.03, 'litro', 0, '2026-08-26 14:51:38', '2026-09-01 00:56:56'),
-(39, 4, 11, 0.05, 'kg', 1, '2026-08-26 14:51:39', '2026-08-26 14:51:39'),
+(39, 4, 11, 0.05, 'kg', 0, '2026-08-26 14:51:39', '2026-09-15 21:13:02'),
 (40, 14, 2, 10.00, 'unid', 0, '2026-09-03 00:58:45', '2026-09-04 22:21:32');
 
 -- --------------------------------------------------------
