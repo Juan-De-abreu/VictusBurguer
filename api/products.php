@@ -185,6 +185,122 @@ function deleteImage(?string $imagePath): bool
 try {
     switch ($method) {
         case 'GET':
+    // Obtener un producto con sus ingredientes
+    if ($action === 'get_product_with_ingredients' && isset($_GET['product_id'])) {
+        $productId = (int)$_GET['product_id'];
+
+        // 1. Obtener datos del producto
+        $stmtProduct = $pdo->prepare("
+            SELECT
+                p.*,
+                c.nombre_categoria
+            FROM products p
+            LEFT JOIN categories c ON p.category_id = c.category_id
+            WHERE p.product_id = :product_id
+            LIMIT 1
+        ");
+
+        $stmtProduct->execute([':product_id' => $productId]);
+        $product = $stmtProduct->fetch(PDO::FETCH_ASSOC);
+
+        if (!$product) {
+            json_response(false, null, 'Producto no encontrado', 404);
+        }
+
+        // 2. Obtener ingredientes del producto
+$stmtIngredients = $pdo->prepare("
+    SELECT pi.*, i.nombre, i.unit
+    FROM product_ingredients pi
+    LEFT JOIN inventory_items i ON pi.item_id = i.item_id
+    WHERE pi.product_id = :product_id
+");
+
+$stmtIngredients->execute([':product_id' => $productId]);
+$ingredients = $stmtIngredients->fetchAll(PDO::FETCH_ASSOC);
+
+        $stmtIngredients->execute([':product_id' => $productId]);
+        $ingredients = $stmtIngredients->fetchAll(PDO::FETCH_ASSOC);
+
+        json_response(true, [
+            'product' => $product,
+            'ingredients' => $ingredients
+        ]);
+    }
+
+    // Obtener ingredientes de un producto
+    if ($action === 'get_ingredients' && isset($_GET['product_id'])) {
+        $productId = (int)$_GET['product_id'];
+
+        $stmt = $pdo->prepare("
+            SELECT pi.*, i.nombre, i.unit
+            FROM product_ingredients pi
+            INNER JOIN inventory_items i ON pi.item_id = i.item_id
+            WHERE pi.product_id = :product_id
+            AND pi.active = 1
+        ");
+
+        $stmt->execute([':product_id' => $productId]);
+
+        json_response(true, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // Obtener todos los productos
+    if ($action === 'get_all') {
+        $stmt = $pdo->prepare("
+            SELECT
+                p.*,
+                c.nombre_categoria
+            FROM products p
+            LEFT JOIN categories c ON p.category_id = c.category_id
+            ORDER BY p.product_id DESC
+        ");
+
+        $stmt->execute();
+
+        json_response(true, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // Obtener categorías
+    if ($action === 'get_categories') {
+        $stmt = $pdo->prepare("
+            SELECT *
+            FROM categories
+            ORDER BY category_id ASC
+        ");
+
+        $stmt->execute();
+
+        json_response(true, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // Obtener inventario
+    if ($action === 'get_inventory') {
+        $stmt = $pdo->prepare("
+            SELECT item_id, nombre, tipo, unit, stock_on_hand, stock_reserved
+            FROM inventory_items
+            WHERE active = 1
+            ORDER BY nombre ASC
+        ");
+
+        $stmt->execute();
+
+        json_response(true, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // Productos por defecto
+    $stmt = $pdo->prepare("
+        SELECT
+            p.*,
+            c.nombre_categoria
+        FROM products p
+        LEFT JOIN categories c ON p.category_id = c.category_id
+        ORDER BY p.product_id DESC
+    ");
+
+    $stmt->execute();
+
+    json_response(true, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    break;
             // Obtener ingredientes de un producto
             if ($action === 'get_ingredients' && isset($_GET['product_id'])) {
                 $productId = (int)$_GET['product_id'];
@@ -562,7 +678,45 @@ try {
 
                 json_response(true, null, 'Producto eliminado');
             }
+// Obtener un producto con sus ingredientes
+if ($action === 'get_product_with_ingredients' && isset($_GET['product_id'])) {
+    $productId = (int)$_GET['product_id'];
 
+    // 1. Obtener datos del producto
+    $stmtProduct = $pdo->prepare("
+        SELECT
+            p.*,
+            c.nombre_categoria
+        FROM products p
+        LEFT JOIN categories c ON p.category_id = c.category_id
+        WHERE p.product_id = :product_id
+        LIMIT 1
+    ");
+
+    $stmtProduct->execute([':product_id' => $productId]);
+    $product = $stmtProduct->fetch(PDO::FETCH_ASSOC);
+
+    if (!$product) {
+        json_response(false, null, 'Producto no encontrado', 404);
+    }
+
+    // 2. Obtener ingredientes del producto
+    $stmtIngredients = $pdo->prepare("
+        SELECT pi.*, i.nombre, i.unit
+        FROM product_ingredients pi
+        INNER JOIN inventory_items i ON pi.item_id = i.item_id
+        WHERE pi.product_id = :product_id
+        AND pi.active = 1
+    ");
+
+    $stmtIngredients->execute([':product_id' => $productId]);
+    $ingredients = $stmtIngredients->fetchAll(PDO::FETCH_ASSOC);
+
+    json_response(true, [
+        'product' => $product,
+        'ingredients' => $ingredients
+    ]);
+}
 
 
             json_response(false, null, 'Acción no válida', 400);

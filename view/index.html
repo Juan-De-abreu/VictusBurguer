@@ -138,37 +138,171 @@
                 Productos
             </h2>
             
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products')">
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?action=get_all')">
                 <div class="flex items-center justify-between mb-4">
                     <div class="flex items-center gap-4">
                         <span class="method-badge">GET</span>
-                        <code class="text-xl font-mono font-semibold">/api/products</code>
+                        <code class="text-xl font-mono font-semibold">/api/products?action=get_all</code>
                         <span class="status-badge status-funcional">✅ FUNCIONAL</span>
                     </div>
-                    <button onclick="copy('/api/products', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                    <button onclick="copy('/api/products?action=get_all', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
                 </div>
                 <div class="ml-12">
                     <div><strong>Todos los productos del menú</strong> → Precios, imágenes, disponibilidad, stock</div>
-                    <div class="text-sm mt-2" style="color: var(--text-secondary);">[{"id":1,"nombre":"Big Mac","precio":15.99,"disponible":1,"imagen":"..."}]</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"product_id":1,"nombre":"Big Mac","precio":15.99,...}]}</div>
                 </div>
             </div>
 
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?category_id=1')">
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?action=get_product_with_ingredients&product_id=1')">
                 <div class="flex items-center justify-between mb-4">
                     <div class="flex items-center gap-4">
                         <span class="method-badge">GET</span>
-                        <code class="text-xl font-mono font-semibold">/api/products?category_id=1</code>
+                        <code class="text-xl font-mono font-semibold">/api/products?action=get_product_with_ingredients&product_id=ID</code>
                         <span class="status-badge status-funcional">✅ FUNCIONAL</span>
                     </div>
-                    <button onclick="copy('/api/products?category_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                    <button onclick="copy('/api/products?action=get_product_with_ingredients&product_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
                 </div>
                 <div class="ml-12">
-                    <div><strong>Productos filtrados por categoría</strong> → Hamburguesas(1), Desayunos(2), Almuerzos(3)</div>
+                    <div><strong>Producto + Ingredientes</strong> → Detalle completo con lista de ingredientes</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": {"product": {...}, "ingredients": [...]}}</div>
+                </div>
+            </div>
+
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?action=get_ingredients&product_id=1')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">GET</span>
+                        <code class="text-xl font-mono font-semibold">/api/products?action=get_ingredients&product_id=ID</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/products?action=get_ingredients&product_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div><strong>Solo ingredientes</strong> → Lista de ingredientes de un producto</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"item_id":1,"nombre":"Carne","quantity_required":0.2,...}]}</div>
+                </div>
+            </div>
+
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?action=get_categories')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">GET</span>
+                        <code class="text-xl font-mono font-semibold">/api/products?action=get_categories</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/products?action=get_categories', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div><strong>Todas las categorías</strong> → Desayunos, Almuerzos, Cena, etc.</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"category_id":1,"nombre_categoria":"desayuno"},...]}</div>
+                </div>
+            </div>
+
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/products?action=get_inventory')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">GET</span>
+                        <code class="text-xl font-mono font-semibold">/api/products?action=get_inventory</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/products?action=get_inventory', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div><strong>Inventario de ingredientes</strong> → Todos los items del inventario</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"item_id":1,"nombre":"Carne","stock_on_hand":50,...}]}</div>
                 </div>
             </div>
         </div>
 
-        <!-- INVENTARIO CRÍTICO 🆕 FUNCIONAL -->
+        <!-- CATEGORÍAS ✅ FUNCIONAL -->
+        <div class="border-t border-[var(--border)] pt-12">
+            <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
+                <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">📂</span>
+                Categorías
+            </h2>
+            
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/categories?action=get_all')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">GET</span>
+                        <code class="text-xl font-mono font-semibold">/api/categories?action=get_all</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/categories?action=get_all', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div><strong>Todas las categorías</strong> → Lista completa</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"category_id":1,"nombre_categoria":"desayuno"},...]}</div>
+                </div>
+            </div>
+
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/categories', 'POST')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">POST</span>
+                        <code class="text-xl font-mono font-semibold">/api/categories</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/categories', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div class="mb-3"><strong>Acciones: create, update, delete</strong></div>
+                    <div class="json-box p-4 mb-2">
+<pre>{
+  "action": "create",
+  "nombre_categoria": "Bebidas"
+}</pre>
+                    </div>
+                    <div><strong>→</strong> {"success": true, "data": {"category_id":4,"nombre_categoria":"Bebidas"}}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FAVORITOS ✅ FUNCIONAL -->
+        <div class="border-t border-[var(--border)] pt-12">
+            <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
+                <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">❤️</span>
+                Favoritos
+            </h2>
+            
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/favorites?user_id=1')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">GET</span>
+                        <code class="text-xl font-mono font-semibold">/api/favorites?user_id=ID</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/favorites?user_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div><strong>Favoritos de un usuario</strong> → Lista de productos favoritos</div>
+                    <div class="text-sm mt-2" style="color: var(--text-secondary);">{"success": true, "data": [{"id":1,"id_product":5,...},...]}</div>
+                </div>
+            </div>
+
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/favorites', 'POST')">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-4">
+                        <span class="method-badge">POST</span>
+                        <code class="text-xl font-mono font-semibold">/api/favorites</code>
+                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
+                    </div>
+                    <button onclick="copy('/api/favorites', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                </div>
+                <div class="ml-12">
+                    <div class="mb-3"><strong>Agregar/Eliminar favorito</strong></div>
+                    <div class="json-box p-4 mb-2">
+<pre>{
+  "id_user": 1,
+  "id_product": 5
+}</pre>
+                    </div>
+                    <div><strong>→</strong> {"success": true, "message": "Favorito agregado"}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- INVENTARIO CRÍTICO ✅ FUNCIONAL -->
         <div class="border-t border-[var(--border)] pt-12">
             <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
                 <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">⚠️</span>
@@ -191,7 +325,7 @@
             </div>
         </div>
 
-        <!-- TARDANZAS HOY 🆕 FUNCIONAL -->
+        <!-- TARDANZAS HOY ✅ FUNCIONAL -->
         <div class="border-t border-[var(--border)] pt-12">
             <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
                 <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">🕒</span>
@@ -214,7 +348,7 @@
             </div>
         </div>
 
-        <!-- VENTAS BAJAS HOY 🆕 FUNCIONAL -->
+        <!-- VENTAS BAJAS HOY ✅ FUNCIONAL -->
         <div class="border-t border-[var(--border)] pt-12">
             <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
                 <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">📉</span>
@@ -237,7 +371,7 @@
             </div>
         </div>
 
-        <!-- MENOS VENDIDOS (HISTÓRICO) ✅ FUNCIONAL -->
+        <!-- MENOS VENDIDOS ✅ FUNCIONAL -->
         <div class="border-t border-[var(--border)] pt-12">
             <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
                 <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">📊</span>
@@ -256,20 +390,6 @@
                 <div class="ml-12">
                     <div><strong>Top 20 productos menos vendidos (histórico)</strong></div>
                     <div class="text-sm mt-2" style="color: var(--text-secondary);">[{"product_id":5,"nombre":"Papas","total_sold":10},...]</div>
-                </div>
-            </div>
-
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/least_sold_products?date=2026-08-25')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">GET</span>
-                        <code class="text-xl font-mono font-semibold">/api/least_sold_products?date=YYYY-MM-DD</code>
-                        <span class="status-badge status-funcional">✅ FUNCIONAL</span>
-                    </div>
-                    <button onclick="copy('/api/least_sold_products?date=2026-08-25', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div><strong>Productos con ≤1 venta hoy (opcional con date)</strong></div>
                 </div>
             </div>
         </div>
@@ -345,122 +465,6 @@
             </div>
         </div>
 
-        <!-- INVENTARIO GENERAL 🔨 DESARROLLO -->
-        <div class="border-t border-[var(--border)] pt-12">
-            <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
-                <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">📦</span>
-                Inventario General
-            </h2>
-            
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/inventory')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">GET</span>
-                        <code class="text-xl font-mono font-semibold">/api/inventory</code>
-                        <span class="status-badge status-desarrollo">🔨 DESARROLLO</span>
-                    </div>
-                    <button onclick="copy('/api/inventory', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div><strong>Stock ingredientes ordenado ASC</strong> → Para cocina</div>
-                    <div class="text-sm mt-2" style="color: var(--text-secondary);">[{"id":1,"nombre":"Carne","stock_actual":5},...] (PRONTO)</div>
-                </div>
-            </div>
-
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/inventory')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">PUT</span>
-                        <code class="text-xl font-mono font-semibold">/api/inventory</code>
-                        <span class="status-badge status-desarrollo">🔨 DESARROLLO</span>
-                    </div>
-                    <button onclick="copy('/api/inventory', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div class="mb-3"><strong>Actualizar stock</strong></div>
-                    <div class="json-box p-4 mb-2">
-<pre>{
-  "id": 1,
-  "stock": 25
-}</pre>
-                    </div>
-                    <div>→ {"status": "updated"} (PRONTO)</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- TAREAS 🔨 DESARROLLO -->
-        <div class="border-t border-[var(--border)] pt-12">
-            <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
-                <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">📋</span>
-                Tareas Cocina
-            </h2>
-            
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/tasks')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">GET</span>
-                        <code class="text-xl font-mono font-semibold">/api/tasks</code>
-                        <span class="status-badge status-desarrollo">🔨 DESARROLLO</span>
-                    </div>
-                    <button onclick="copy('/api/tasks', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div><strong>Tareas ordenadas por fecha</strong> → pendiente/en_progreso/completada</div>
-                </div>
-            </div>
-
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/tasks')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">POST</span>
-                        <code class="text-xl font-mono font-semibold">/api/tasks</code>
-                        <span class="status-badge status-desarrollo">🔨 DESARROLLO</span>
-                    </div>
-                    <button onclick="copy('/api/tasks', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div class="mb-3"><strong>Nueva tarea cocina</strong></div>
-                    <div class="json-box p-4 mb-2">
-<pre>{
-  "descripcion": "Preparar 5 Big Macs",
-  "prioridad": "alta"
-}</pre>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- TOGGLE ❌ ERROR -->
-        <div class="border-t border-[var(--border)] pt-12">
-            <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
-                <span class="w-10 h-10 bg-[var(--accent)] text-white rounded-lg flex items-center justify-center text-lg font-bold">⚡</span>
-                Toggle Disponibilidad
-            </h2>
-            
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/toggle-availability')">
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-4">
-                        <span class="method-badge">POST</span>
-                        <code class="text-xl font-mono font-semibold">/api/toggle-availability</code>
-                        <span class="status-badge status-error">❌ ERROR</span>
-                    </div>
-                    <button onclick="copy('/api/toggle-availability', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
-                </div>
-                <div class="ml-12">
-                    <div class="mb-3"><strong>Marcar AGOTADO/DISPONIBLE</strong></div>
-                    <div class="json-box p-4 mb-2">
-<pre>{
-  "id": 5,
-  "disponible": 0
-}</pre>
-                    </div>
-                    <div><strong>0=Agotado</strong> | <strong>1=Disponible</strong></div>
-                    <div class="text-sm mt-2" style="color: var(--error);">⚠️ Endpoint fallando - Revisar DB</div>
-                </div>
-            </div>
-        </div>
-
         <!-- ADMIN ✅ FUNCIONAL -->
         <div class="border-t border-[var(--border)] pt-12">
             <h2 class="text-2xl font-bold mb-8 flex items-center gap-3">
@@ -468,28 +472,28 @@
                 Administración
             </h2>
             
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/orders')">
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] mb-6 cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/orders?user_id=1')">
                 <div class="flex items-center justify-between mb-4">
                     <div class="flex items-center gap-4">
                         <span class="method-badge">GET</span>
                         <code class="text-xl font-mono font-semibold">/api/orders?user_id=1</code>
                         <span class="status-badge status-funcional">✅ FUNCIONAL</span>
                     </div>
-                    <button onclick="copy('/api/orders', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                    <button onclick="copy('/api/orders?user_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
                 </div>
                 <div class="ml-12">
                     <div><strong>Pedidos</strong> → pendiente/preparando/en_camino/entregado</div>
                 </div>
             </div>
 
-            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/users')">
+            <div class="endpoint-item p-6 rounded-lg border border-[var(--border)] cursor-pointer hover:border-[var(--accent)]" onclick="open('/api/users?user_id=1')">
                 <div class="flex items-center justify-between mb-4">
                     <div class="flex items-center gap-4">
                         <span class="method-badge">GET</span>
                         <code class="text-xl font-mono font-semibold">/api/users?user_id=1</code>
                         <span class="status-badge status-funcional">✅ FUNCIONAL</span>
                     </div>
-                    <button onclick="copy('/api/users', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
+                    <button onclick="copy('/api/users?user_id=1', event)" class="px-3 py-1 bg-[var(--bg-secondary)] text-white rounded text-sm">📋</button>
                 </div>
                 <div class="ml-12">
                     <div><strong>Usuarios registrados</strong> → Con historial pedidos</div>
