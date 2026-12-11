@@ -12,6 +12,25 @@ function isValidOrderStatus($status) {
     return in_array($status, ['pendiente', 'pagada', 'rechazada', 'anulada'], true);
 }
 
+function getCustomerDataForInvoice(PDO $pdo, int $userId): array
+{
+    $stmt = $pdo->prepare("
+        SELECT user_id, nombre, email, telefono
+        FROM users
+        WHERE user_id = :user_id
+        LIMIT 1
+    ");
+    $stmt->execute([':user_id' => $userId]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    return [
+        'customer_name'   => !empty($user['nombre']) ? $user['nombre'] : 'Cliente',
+        'customer_cedula' => 'N/A',
+        'customer_email'  => $user['email'] ?? null,
+        'customer_phone'  => $user['telefono'] ?? null,
+    ];
+}
+
 function createInvoiceForClientOrder(PDO $pdo, array $order): int
 {
     $orderId = (int)$order['order_id'];
@@ -34,18 +53,18 @@ function createInvoiceForClientOrder(PDO $pdo, array $order): int
     ");
 
     $stmt->execute([
-        ':invoice_number' => $invoiceNumber,
-        ':control_number' => $controlNumber,
-        ':order_id' => $orderId,
-        ':customer_name' => $order['customer_name'] ?? '',
-        ':customer_cedula' => $order['customer_cedula'] ?? '',
-        ':customer_email' => $order['customer_email'] ?? null,
-        ':customer_phone' => $order['customer_phone'] ?? null,
-        ':currency' => $order['currency'] ?? 'USD',
-        ':exchange_rate' => $order['exchange_rate'] ?? null,
-        ':subtotal' => $order['subtotal'] ?? 0,
-        ':tax_total' => $order['tax_total'] ?? 0,
-        ':total' => $order['total'] ?? 0,
+        ':invoice_number'  => $invoiceNumber,
+        ':control_number'  => $controlNumber,
+        ':order_id'        => $orderId,
+        ':customer_name'   => !empty($order['customer_name']) ? $order['customer_name'] : 'Cliente',
+        ':customer_cedula' => !empty($order['customer_cedula']) ? $order['customer_cedula'] : 'N/A',
+        ':customer_email'  => $order['customer_email'] ?? null,
+        ':customer_phone'  => $order['customer_phone'] ?? null,
+        ':currency'        => $order['currency'] ?? 'USD',
+        ':exchange_rate'   => $order['exchange_rate'] ?? null,
+        ':subtotal'        => $order['subtotal'] ?? 0,
+        ':tax_total'       => $order['tax_total'] ?? 0,
+        ':total'           => $order['total'] ?? 0,
     ]);
 
     return (int)$pdo->lastInsertId();
@@ -143,7 +162,7 @@ function consumirInsumosPorOrdenCliente(PDO $pdo, int $orderId, ?int $userId = n
             ':created_by' => $userId
         ]);
 
-        $availableAfter = (float)$inv['stock_on_hand'] - (float)$inv['stock_reserved'] - $qtyNeeded;
+        $availableAfter = (float)$inv['stock_on_hand'] - (float)$inv['stock_reserved'];
 
         if ($availableAfter <= 0) {
             $alertType = 'out_of_stock';
@@ -206,7 +225,7 @@ try {
 
             if ($orderId > 0) {
                 $stmt = $pdo->prepare("
-                    SELECT oc.*, u.*
+                    SELECT oc.*, u.nombre, u.email, u.telefono, u.rol
                     FROM orders_clientes oc
                     LEFT JOIN users u ON u.user_id = oc.user_id
                     WHERE oc.order_id = :order_id
@@ -222,8 +241,207 @@ try {
             break;
 
         case 'POST':
-            http_response_code(405);
-            echo json_encode(['error' => 'Usa el flujo de creación de pedidos'], JSON_UNESCAPED_UNICODE);
+            $raw = file_get_contents('php://input');
+            $input = json_decode($raw, true);
+            if (!is_array($input)) {
+                $input = $_POST;
+            }
+
+            // [TEMPORAL - PRUEBA]: Sin sesión/token obligatorio aún; toma sesión si existe o cae en user_id 12
+            $userId = !empty($_SESSION['user_id'])
+                ? (int)$_SESSION['user_id']
+                : (!empty($input['user_id']) ? (int)$input['user_id'] : 12);
+
+            $items = $input['items'] ?? [];
+            $delivery = $input['delivery'] ?? [];
+            $currency = in_array($input['currency'] ?? 'USD', ['USD', 'VES'], true) ? $input['currency'] : 'USD';
+
+            // [TEMPORAL - PRUEBA]: Método de pago simulado como "pagado" hasta integrar métodos reales
+            $paymentMethod = 'pagado';
+
+            $address = trim((string)($delivery['address'] ?? ''));
+            $reference = trim((string)($delivery['reference'] ?? ''));
+            $lat = isset($delivery['lat']) && $delivery['lat'] !== '' && $delivery['lat'] !== null ? (float)$delivery['lat'] : null;
+            $lng = isset($delivery['lng']) && $delivery['lng'] !== '' && $delivery['lng'] !== null ? (float)$delivery['lng'] : null;
+
+            if (!is_array($items) || count($items) === 0) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'error' => 'El carrito está vacío'], JSON_UNESCAPED_UNICODE);
+                break;
+            }
+
+            if ($address === '' || $lat === null || $lng === null) {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'error' => 'Selecciona la dirección y ubicación en el mapa'], JSON_UNESCAPED_UNICODE);
+                break;
+            }
+
+            $pdo->beginTransaction();
+
+            $stmtUser = $pdo->prepare("SELECT user_id, nombre, email, telefono FROM users WHERE user_id = :user_id LIMIT 1");
+            $stmtUser->execute([':user_id' => $userId]);
+            $userRow = $stmtUser->fetch(PDO::FETCH_ASSOC);
+            if (!$userRow) {
+                throw new Exception('Usuario no encontrado');
+            }
+
+            // Guardar o reutilizar dirección en `addresses`
+            $stmtAddr = $pdo->prepare("
+                SELECT address_id FROM addresses
+                WHERE user_id = :user_id AND calle = :calle
+                LIMIT 1
+            ");
+            $stmtAddr->execute([
+                ':user_id' => $userId,
+                ':calle'   => $address,
+            ]);
+            $addrRow = $stmtAddr->fetch(PDO::FETCH_ASSOC);
+
+            if ($addrRow) {
+                $addressId = (int)$addrRow['address_id'];
+            } else {
+                $insAddr = $pdo->prepare("
+                    INSERT INTO addresses (user_id, calle, ciudad, latitud, longitud, referencia)
+                    VALUES (:user_id, :calle, :ciudad, :latitud, :longitud, :referencia)
+                ");
+                $insAddr->execute([
+                    ':user_id'    => $userId,
+                    ':calle'      => $address,
+                    ':ciudad'     => 'Carabobo',
+                    ':latitud'    => $lat,
+                    ':longitud'   => $lng,
+                    ':referencia' => $reference !== '' ? $reference : null,
+                ]);
+                $addressId = (int)$pdo->lastInsertId();
+            }
+
+            // Calcular precios reales desde `products`
+            $stmtProd = $pdo->prepare("
+                SELECT product_id, nombre, precio, descuento
+                FROM products
+                WHERE product_id = :product_id
+                LIMIT 1
+            ");
+
+            $subtotal = 0.0;
+            $resolvedItems = [];
+
+            foreach ($items as $item) {
+                $productId = (int)($item['id'] ?? $item['product_id'] ?? 0);
+                $qty = (int)($item['quantity'] ?? 0);
+
+                if ($productId <= 0 || $qty <= 0) {
+                    throw new Exception('Producto o cantidad inválida en el carrito');
+                }
+
+                $stmtProd->execute([':product_id' => $productId]);
+                $prod = $stmtProd->fetch(PDO::FETCH_ASSOC);
+                if (!$prod) {
+                    throw new Exception("Producto #{$productId} no encontrado");
+                }
+
+                $basePrice = (float)$prod['precio'];
+                $discount = (float)$prod['descuento'];
+                $unitPrice = $discount > 0
+                    ? round($basePrice * (1 - $discount / 100), 2)
+                    : round($basePrice, 2);
+                $lineTotal = round($unitPrice * $qty, 2);
+                $subtotal = round($subtotal + $lineTotal, 2);
+
+                $resolvedItems[] = [
+                    'product_id'   => $productId,
+                    'product_name' => $prod['nombre'],
+                    'quantity'     => $qty,
+                    'unit_price'   => $unitPrice,
+                    'line_total'   => $lineTotal,
+                ];
+            }
+
+            $taxTotal = 0.00;
+            $discountTotal = 0.00;
+            $total = round($subtotal + $taxTotal - $discountTotal, 2);
+            $orderNumber = 'ORD-C-' . date('YmdHis') . '-' . random_int(100, 999);
+
+            $insOrder = $pdo->prepare("
+                INSERT INTO orders_clientes
+                (user_id, address_id, delivery_address, delivery_reference, delivery_lat, delivery_lng,
+                 order_number, order_type, payment_status, currency, payment_method,
+                 subtotal, tax_total, discount_total, total, kitchen_status)
+                VALUES
+                (:user_id, :address_id, :delivery_address, :delivery_reference, :delivery_lat, :delivery_lng,
+                 :order_number, 'income', 'pagada', :currency, :payment_method,
+                 :subtotal, :tax_total, :discount_total, :total, 'pendiente')
+            ");
+
+            $insOrder->execute([
+                ':user_id'            => $userId,
+                ':address_id'         => $addressId,
+                ':delivery_address'   => $address,
+                ':delivery_reference' => $reference !== '' ? $reference : null,
+                ':delivery_lat'       => $lat,
+                ':delivery_lng'       => $lng,
+                ':order_number'       => $orderNumber,
+                ':currency'           => $currency,
+                ':payment_method'     => $paymentMethod,
+                ':subtotal'           => $subtotal,
+                ':tax_total'          => $taxTotal,
+                ':discount_total'     => $discountTotal,
+                ':total'              => $total,
+            ]);
+
+            $orderId = (int)$pdo->lastInsertId();
+
+            $insItem = $pdo->prepare("
+                INSERT INTO order_items_clientes
+                (order_id, product_id, product_name, quantity, unit_price, line_total)
+                VALUES (:order_id, :product_id, :product_name, :quantity, :unit_price, :line_total)
+            ");
+
+            foreach ($resolvedItems as $row) {
+                $insItem->execute([
+                    ':order_id'     => $orderId,
+                    ':product_id'   => $row['product_id'],
+                    ':product_name' => $row['product_name'],
+                    ':quantity'     => $row['quantity'],
+                    ':unit_price'   => $row['unit_price'],
+                    ':line_total'   => $row['line_total'],
+                ]);
+            }
+
+            $invoiceId = createInvoiceForClientOrder($pdo, [
+                'order_id'        => $orderId,
+                'customer_name'   => $userRow['nombre'] ?? 'Cliente',
+                'customer_cedula' => 'N/A',
+                'customer_email'  => $userRow['email'] ?? null,
+                'customer_phone'  => $userRow['telefono'] ?? null,
+                'currency'        => $currency,
+                'exchange_rate'   => null,
+                'subtotal'        => $subtotal,
+                'tax_total'       => $taxTotal,
+                'total'           => $total,
+            ]);
+
+            $updOrderInv = $pdo->prepare("UPDATE orders_clientes SET invoice_id = :invoice_id WHERE order_id = :order_id");
+            $updOrderInv->execute([
+                ':invoice_id' => $invoiceId,
+                ':order_id'   => $orderId,
+            ]);
+
+            consumirInsumosPorOrdenCliente($pdo, $orderId, $userId);
+
+            $pdo->commit();
+
+            http_response_code(201);
+            echo json_encode([
+                'success'        => true,
+                'message'        => 'Orden creada como pagada',
+                'order_id'       => $orderId,
+                'order_number'   => $orderNumber,
+                'invoice_id'     => $invoiceId,
+                'payment_status' => 'pagada',
+                'payment_method' => $paymentMethod,
+                'total'          => $total,
+            ], JSON_UNESCAPED_UNICODE);
             break;
 
         case 'PUT':
@@ -270,7 +488,9 @@ try {
             ]);
 
             if ($newStatus === 'pagada') {
-                $invoiceId = createInvoiceForClientOrder($pdo, $order);
+                $customerInfo = getCustomerDataForInvoice($pdo, (int)$order['user_id']);
+                $orderWithCustomer = array_merge($order, $customerInfo);
+                $invoiceId = createInvoiceForClientOrder($pdo, $orderWithCustomer);
                 $updInv = $pdo->prepare("UPDATE orders_clientes SET invoice_id = :invoice_id WHERE order_id = :order_id");
                 $updInv->execute([
                     ':invoice_id' => $invoiceId,
@@ -296,6 +516,5 @@ try {
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     http_response_code(500);
-    echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['success' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
 }
-?>

@@ -147,7 +147,7 @@ $routes = [
     'complaints_week' => __DIR__ . '/api/complaints_week.php',
     
     // Drivers
-    'drivers' => __DIR__ . '/api/drivers.php'
+    'drivers' => __DIR__ . '/api/drivers.php',
 ];
 
 if (isset($routes[$resource]) && file_exists($routes[$resource])) {

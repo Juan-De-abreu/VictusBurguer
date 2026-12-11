@@ -30,15 +30,22 @@ try {
             p.descuento,
             p.is_trending,
             p.image_url,
-            DATE(oci.created_at) AS date,
-            COALESCE(SUM(oci.quantity), 0) AS sales_count
+            s.last_sale_date AS date,
+            COALESCE(s.sales_count, 0) AS sales_count
         FROM products p
-        LEFT JOIN order_items_clientes oci
-            ON oci.product_id = p.product_id
-           AND DATE(oci.created_at) BETWEEN :start_date AND :end_date
-        GROUP BY p.product_id, DATE(oci.created_at)
-        HAVING sales_count <= 1
-        ORDER BY date ASC, p.product_id ASC
+        LEFT JOIN (
+            SELECT
+                oci.product_id,
+                COALESCE(SUM(oci.quantity), 0) AS sales_count,
+                MAX(DATE(oc.created_at)) AS last_sale_date
+            FROM order_items_clientes oci
+            INNER JOIN orders_clientes oc ON oc.order_id = oci.order_id
+            WHERE DATE(oc.created_at) BETWEEN :start_date AND :end_date
+            GROUP BY oci.product_id
+        ) s ON s.product_id = p.product_id
+        WHERE COALESCE(s.sales_count, 0) <= 1
+        ORDER BY COALESCE(s.sales_count, 0) ASC, p.product_id ASC
+        LIMIT 50
     ";
 
     $stmt = $pdo->prepare($sql);

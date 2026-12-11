@@ -35,7 +35,11 @@ try {
             FROM products p
             LEFT JOIN order_items_clientes oci
                 ON oci.product_id = p.product_id
-               AND DATE(oci.created_at) = :date
+               AND oci.order_id IN (
+                   SELECT oc.order_id
+                   FROM orders_clientes oc
+                   WHERE DATE(oc.created_at) = :date
+               )
             GROUP BY
                 p.product_id,
                 p.nombre,
