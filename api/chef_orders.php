@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/client_orders.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -267,6 +268,7 @@ try {
             ]);
 
             insertAlert($pdo, $orderId, (int)$order['user_id'], 'su orden ya esta en cocina');
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             respond(['success' => true, 'message' => 'Orden asignada al chef']);
@@ -348,6 +350,7 @@ try {
             if (!$order['assigned_at']) {
                 insertAlert($pdo, $orderId, (int)$order['user_id'], 'su orden ya esta en cocina');
             }
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             respond(['success' => true, 'message' => 'Orden en preparación']);
@@ -386,6 +389,7 @@ try {
             ]);
 
             insertAlert($pdo, $orderId, (int)$order['user_id'], 'su orden esta lista');
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             respond(['success' => true, 'message' => 'Orden culminada']);
@@ -415,6 +419,7 @@ try {
                 WHERE order_id = :order_id
             ");
             $upd->execute([':order_id' => $orderId]);
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             respond(['success' => true, 'message' => 'Orden entregada']);
@@ -428,6 +433,7 @@ try {
                 WHERE order_id = :order_id
             ");
             $upd->execute([':order_id' => $orderId]);
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             respond(['success' => true, 'message' => 'Orden cancelada en cocina']);

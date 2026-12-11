@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../config/client_orders.php';
 session_start();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -154,7 +155,7 @@ function consumirInsumosPorOrdenCliente(PDO $pdo, int $orderId, ?int $userId = n
             ':created_by' => $userId
         ]);
 
-        $availableAfter = (float)$inv['stock_on_hand'] - (float)$inv['stock_reserved'] - $qtyNeeded;
+$availableAfter = (float)$inv['stock_on_hand'] - (float)$inv['stock_reserved'];
 
         if ($availableAfter <= 0) {
             $alertType = 'out_of_stock';
@@ -418,6 +419,8 @@ try {
                 ");
                 $updKitchen->execute([':order_id' => $orderId]);
             }
+
+            syncOrderNotifications($pdo, $orderId);
 
             $pdo->commit();
             echo json_encode(['success' => true, 'message' => 'Orden actualizada'], JSON_UNESCAPED_UNICODE);

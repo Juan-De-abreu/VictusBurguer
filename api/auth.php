@@ -1,6 +1,9 @@
 <?php
 // api/auth.php - CORREGIDO
+require_once __DIR__ . '/../config/session.php';
+
 header('Content-Type: application/json; charset=utf-8');
+startClientSession();
 
 $host = 'localhost';
 $dbname = 'dbburguer';
@@ -23,13 +26,15 @@ $method = $_SERVER['REQUEST_METHOD'];
 switch($method) {
     case 'POST':
         $input = json_decode(file_get_contents('php://input'), true);
-        if (!$input) {
+        $input = is_array($input) ? $input : [];
+
+        if (($input['action'] ?? '') === 'logout') {
+            logout();
+        } elseif (!$input) {
             http_response_code(400);
             echo json_encode(['success' => false, 'message' => 'Datos inválidos']);
             exit();
-        }
-        
-        if (isset($input['email']) && isset($input['password'])) {
+        } elseif (isset($input['email']) && isset($input['password'])) {
             if (isset($input['nombre'])) {
                 register($pdo, $input);
             } else {
@@ -53,6 +58,16 @@ function login($pdo, $data) {
         $user = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if ($user && password_verify($data['password'], $user['password'])) {
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = (int)$user['user_id'];
+            $_SESSION['user'] = [
+                'user_id' => (int)$user['user_id'],
+                'nombre'  => (string)$user['nombre'],
+                'email'   => (string)$user['email'],
+                'rol'     => (int)$user['rol'],
+            ];
+            $_SESSION['login_at'] = time();
+
             $token = base64_encode($user['user_id'] . '|' . $user['email'] . '|' . time());
             
             echo json_encode([
@@ -73,6 +88,27 @@ function login($pdo, $data) {
         http_response_code(500);
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);
     }
+}
+
+function logout(): void
+{
+    $_SESSION = [];
+
+    if (ini_get('session.use_cookies')) {
+        setcookie(session_name(), '', [
+            'expires'  => time() - 42000,
+            'path'     => '/',
+            'secure'   => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+
+    echo json_encode(['success' => true, 'message' => 'Sesión cerrada']);
 }
 
 function register($pdo, $data) {

@@ -4,21 +4,15 @@ declare(strict_types=1);
 // index.php - API GATEWAY v3.2
 // Victu's Burgers Backend
 
-$allowedOrigins = [
-    'http://localhost',
-    'http://localhost:3000',
-    'http://localhost:5173',
-    'http://127.0.0.1',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:5173'
-];
+require_once __DIR__ . '/config/session.php';
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if (in_array($origin, $allowedOrigins, true)) {
+$originAllowed = $origin !== '' && in_array($origin, victusAllowedOrigins(), true);
+
+header('Vary: Origin');
+if ($originAllowed) {
     header("Access-Control-Allow-Origin: {$origin}");
-    header('Vary: Origin');
-} else {
-    header('Access-Control-Allow-Origin: *');
+    header('Access-Control-Allow-Credentials: true');
 }
 
 $headers = [
@@ -127,6 +121,8 @@ $routes = [
     'orders' => __DIR__ . '/api/orders.php',
     'order_items' => __DIR__ . '/api/order_items.php',
     'orders_clientes' => __DIR__ . '/api/orders_clientes.php',
+    'client_notifications' => __DIR__ . '/api/client_notifications.php',
+    'client_delivery_confirmation' => __DIR__ . '/api/client_delivery_confirmation.php',
     'orders_shop' => __DIR__ . '/api/orders_shop.php',
     'order_items_clientes' => __DIR__ . '/api/order_items_clientes.php',
     'shop_order_items' => __DIR__ . '/api/shop_order_items.php',
