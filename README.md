@@ -15,6 +15,11 @@ Sitio web responsive de restaurante **Victu's Burgers** con menú hamburguesa m�
 * 2 Chef
 * 3 Contador
 * 4 Admin
+# Estados del uber
+* 0 Conectado
+* 1 Desconectado
+* 2 Ocupado
+* 3 entregando
 
 ## 🎨 **Variables de Color (CSS Custom Properties)**
 
@@ -32,6 +37,17 @@ Sitio web responsive de restaurante **Victu's Burgers** con menú hamburguesa m�
 
 
 # Actualizaciones
+
+### 10/12/2026
+- limitacion en la visualizacion del order del uber
+- ajustes en facturación y ordenes de compra incluyendo precio del delivery
+- Editar y agg vehiculos los drivers
+- Asignacion de pedidos culminados para entregar a un uber (El uber seleciona la entrega que desee realizar)
+- Creacion de ordenes de los clientes (temporal sin pagos, solo al tocar se crea)
+- Refactorizacion total al dashboard y todas sus paginas hijas tanto en el back como front
+- Actualizacion en la DB para comenzar a agg la logica y front del drivers
+- Corrección de errores responsive en el dashboard y todos los elementos hijos
+- Modulacion del dashboard y reutilizacion de elementos
 
 ### 25/8/2026
 - Creacion de criticos para  personal de contabilidad (responsive basico y visual sencillo para primero priorizar funcionamiento)
