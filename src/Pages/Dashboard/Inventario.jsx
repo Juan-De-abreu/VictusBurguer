@@ -1,11 +1,31 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, CheckCircle2, History, Loader2, Package, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { formatDateTime, formatNumber } from "../../lib/format";
+import PageHeader from "../../Components/dashboard/PageHeader";
+import Panel from "../../Components/dashboard/Panel";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusPill,
+} from "../../Components/dashboard/States";
+import { Button } from "@/Components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/Components/ui/dialog";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
 
 const EMPTY_FORM = {
-  movement_type: "adjust",
-  quantity: 1,
+  movement_type: "in",
+  quantity: "1",
   reference_type: "manual",
-  reference_id: 0,
+  reference_id: "0",
   notes: "",
 };
 
@@ -15,108 +35,180 @@ const EMPTY_FILTERS = {
   type: "all",
 };
 
+const MOVEMENT_OPTIONS = [
+  { value: "in", label: "Entrada", help: "Suma unidades al stock disponible." },
+  { value: "out", label: "Salida", help: "Descuenta unidades del stock disponible." },
+  { value: "reserve", label: "Reservar", help: "Aparta unidades para producción." },
+  { value: "release", label: "Liberar", help: "Devuelve unidades reservadas al disponible." },
+  { value: "adjust", label: "Ajuste", help: "Corrige el stock sumando la cantidad indicada." },
+];
+
+const normalizeItems = (data) => {
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.data)) return data.data;
+  return [];
+};
+
+const getEstado = (item) => {
+  const disponible = Number(item.stock_available || 0);
+  const min = Number(item.stock_min || 0);
+  if (disponible <= 0) return { text: "Agotado", tone: "danger" };
+  if (min > 0 && disponible <= min) return { text: "Urgente", tone: "warning" };
+  return { text: "Normal", tone: "success" };
+};
+
+const formatQty = (value) =>
+  formatNumber(value, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+const DetailRow = ({ label, children }) => (
+  <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2 last:border-0">
+    <dt className="text-xs text-muted-foreground">{label}</dt>
+    <dd className="text-right text-sm text-foreground">{children ?? "—"}</dd>
+  </div>
+);
+
 const Inventario = () => {
   const [items, setItems] = useState([]);
-  const [categorias, setCategorias] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [movimientos, setMovimientos] = useState([]);
-  const [movimientosLoading, setMovimientosLoading] = useState(false);
-  const [movimientosError, setMovimientosError] = useState("");
-
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(EMPTY_FORM);
+  const [reloadKey, setReloadKey] = useState(0);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
 
-  const formatNumber = (value) =>
-    Number(value || 0).toLocaleString("es-VE", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    });
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [movements, setMovements] = useState([]);
+  const [movementsLoading, setMovementsLoading] = useState(false);
+  const [movementsError, setMovementsError] = useState("");
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [saving, setSaving] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState(null);
 
-  const normalizeItems = (data) => {
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data?.data)) return data.data;
-    return [];
-  };
-
-  const fetchItems = useCallback(async () => {
+  const loadItems = useCallback(async (signal) => {
     try {
-      setLoading(true);
-      setError("");
-
       const params = new URLSearchParams();
       if (filters.search.trim()) params.append("search", filters.search.trim());
       if (filters.status !== "all") params.append("status", filters.status);
       if (filters.type !== "all") params.append("type", filters.type);
 
-      const res = await fetch(`${API_BASE_URL}/inventory?${params.toString()}`);
-      const data = await res.json();
-
-      if (!res.ok || data.error) throw new Error(data.error || "Error cargando inventario");
+      const response = await fetch(`${API_BASE_URL}/inventory?${params.toString()}`, { signal });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "No se pudo cargar el inventario");
+      }
       setItems(normalizeItems(data));
-    } catch (e) {
-      setError(e.message);
+      setError("");
+    } catch (err) {
+      if (err.name === "AbortError") return;
       setItems([]);
+      setError(err.message || "Error de red");
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [filters]);
 
-  const fetchCategorias = async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/categories`);
-      const data = await res.json();
-      setCategorias(normalizeItems(data));
-    } catch {
-      setCategorias([]);
-    }
-  };
-
-  const fetchMovimientos = async (itemId) => {
-    try {
-      setMovimientosLoading(true);
-      setMovimientosError("");
-
-      const res = await fetch(`${API_BASE_URL}/inventory?item_id=${itemId}&movements=1`);
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Error cargando historial de movimientos");
-
-      if (data.item) setSelectedItem(data.item);
-      setMovimientos(normalizeItems(data.movements || data.data || data));
-    } catch (e) {
-      setMovimientosError(e.message);
-      setMovimientos([]);
-    } finally {
-      setMovimientosLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchCategorias();
-  }, []);
-
-  useEffect(() => {
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetchItems();
-    }, 400);
+      setLoading(true);
+      loadItems(controller.signal);
+    }, 350);
 
-    return () => clearTimeout(timer);
-  }, [filters, fetchItems]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [loadItems, reloadKey]);
 
-  const getEstado = (item) => {
-    const disponible = Number(item.stock_available || 0);
-    const min = Number(item.stock_min || 0);
+  const reload = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
+  };
 
-    if (disponible <= 0) return { text: "Agotado", cls: "bg-red-600 text-white" };
-    if (min > 0 && disponible <= min) return { text: "Urgente", cls: "bg-amber-500 text-black" };
-    return { text: "Normal", cls: "bg-green-600 text-white" };
+  const loadMovements = async (itemId) => {
+    setMovementsLoading(true);
+    setMovementsError("");
+    try {
+      const [movementsResponse, itemResponse] = await Promise.all([
+        fetch(`${API_BASE_URL}/inventory?item_id=${itemId}&movements=1`),
+        fetch(`${API_BASE_URL}/inventory?item_id=${itemId}`),
+      ]);
+      const data = await movementsResponse.json().catch(() => null);
+      const itemData = await itemResponse.json().catch(() => null);
+      if (!movementsResponse.ok || !data?.success) {
+        throw new Error(data?.error || "No se pudo cargar el historial");
+      }
+      if (itemData?.success && itemData.data && !Array.isArray(itemData.data)) {
+        setSelectedItem(itemData.data);
+      }
+      setMovements(normalizeItems(data.data));
+    } catch (err) {
+      setMovements([]);
+      setMovementsError(err.message || "Error de red");
+    } finally {
+      setMovementsLoading(false);
+    }
+  };
+
+  const openDetail = (item) => {
+    setSelectedItem(item);
+    setMovements([]);
+    setMovementsError("");
+    setForm(EMPTY_FORM);
+    setActionFeedback(null);
+    loadMovements(item.item_id);
+  };
+
+  const closeDetail = () => {
+    setSelectedItem(null);
+    setMovements([]);
+    setMovementsError("");
+    setForm(EMPTY_FORM);
+    setActionFeedback(null);
+  };
+
+  const submitMovement = async (event) => {
+    event.preventDefault();
+    if (!selectedItem) return;
+
+    const quantity = Number(form.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      setActionFeedback({ type: "error", text: "La cantidad debe ser mayor que cero." });
+      return;
+    }
+
+    setSaving(true);
+    setActionFeedback(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/inventory?action=create_movement`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item_id: selectedItem.item_id,
+          movement_type: form.movement_type,
+          quantity,
+          reference_type: form.reference_type.trim() || "manual",
+          reference_id: Number(form.reference_id || 0),
+          notes: form.notes.trim(),
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "No se pudo registrar el movimiento");
+      }
+
+      setForm(EMPTY_FORM);
+      setActionFeedback({ type: "success", text: "Movimiento registrado y stock actualizado." });
+      setReloadKey((key) => key + 1);
+      await loadMovements(selectedItem.item_id);
+    } catch (err) {
+      setActionFeedback({ type: "error", text: err.message || "Error de red" });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const stats = useMemo(() => {
-    const total = items.length;
     let urgente = 0;
     let agotado = 0;
 
@@ -127,244 +219,224 @@ const Inventario = () => {
       else if (min > 0 && disponible <= min) urgente++;
     });
 
-    const normal = total - urgente - agotado;
-    return { total, urgente, agotado, normal: Math.max(normal, 0) };
+    return {
+      total: items.length,
+      urgente,
+      agotado,
+      normal: Math.max(items.length - urgente - agotado, 0),
+    };
   }, [items]);
 
-  const openModal = async (item) => {
-    setSelectedItem(item);
-    setMovimientos([]);
-    setMovimientosError("");
-    setForm(EMPTY_FORM);
-    await fetchMovimientos(item.item_id);
-  };
-
-  const closeModal = () => {
-    setSelectedItem(null);
-    setMovimientos([]);
-    setMovimientosError("");
-    setForm(EMPTY_FORM);
-  };
-
-  const submitMovement = async (e) => {
-    e.preventDefault();
-    if (!selectedItem) return;
-
-    try {
-      setSaving(true);
-      const payload = {
-        item_id: selectedItem.item_id,
-        movement_type: form.movement_type,
-        quantity: Number(form.quantity || 0),
-        reference_type: form.reference_type,
-        reference_id: Number(form.reference_id || 0),
-        notes: form.notes.trim(),
-      };
-
-      const res = await fetch(`${API_BASE_URL}/inventory`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "No se pudo registrar el movimiento");
-
-      setForm(EMPTY_FORM);
-      await fetchItems();
-      await fetchMovimientos(selectedItem.item_id);
-      alert("Movimiento registrado correctamente");
-    } catch (e) {
-      alert(e.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const movementHelp = MOVEMENT_OPTIONS.find((option) => option.value === form.movement_type)?.help;
 
   return (
-    <div className="space-y-6 w-full max-w-full p-2 sm:p-4 box-border">
-      {/* Encabezado */}
-      <div className="flex flex-col gap-2">
-        <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-white leading-tight break-words">
-          Inventario de ingredientes e instrumentos
-        </h1>
-        <p className="text-sm sm:text-base text-gray-300">
-          Control de stock para producción con alertas basadas en stock mínimo configurado.
-        </p>
+    <div className="space-y-6">
+      <PageHeader
+        title="Inventario"
+        description="Stock de ingredientes e instrumentos con alertas según el mínimo configurado. Registrá entradas, salidas y ajustes."
+        meta="Administración"
+        actions={
+          <>
+            <StatusPill tone={stats.agotado ? "danger" : stats.urgente ? "warning" : "success"}>
+              {stats.agotado + stats.urgente} alertas
+            </StatusPill>
+            <Button type="button" variant="outline" size="sm" onClick={reload} disabled={loading}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Actualizar
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {[
+          { label: "Ítems en la vista", value: stats.total, tone: "text-foreground" },
+          { label: "Normales", value: stats.normal, tone: "text-success" },
+          { label: "Urgentes", value: stats.urgente, tone: "text-warning" },
+          { label: "Agotados", value: stats.agotado, tone: "text-brand-soft" },
+        ].map((stat) => (
+          <div key={stat.label} className="rounded-xl border border-border bg-card px-4 py-3">
+            <p className={`font-display text-2xl leading-none tabular-nums ${stat.tone}`}>
+              {stat.value}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{stat.label}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Tarjetas de estadísticas */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="rounded-2xl sm:rounded-3xl bg-[var(--body)] p-4 sm:p-5 shadow-xl border border-white/10">
-          <p className="text-xs sm:text-sm text-gray-300">Total de ítems</p>
-          <p className="text-2xl sm:text-3xl font-black text-white">{stats.total}</p>
-        </div>
-        <div className="rounded-2xl sm:rounded-3xl bg-[var(--body)] p-4 sm:p-5 shadow-xl border border-white/10">
-          <p className="text-xs sm:text-sm text-gray-300">Normales</p>
-          <p className="text-2xl sm:text-3xl font-black text-green-400">{stats.normal}</p>
-        </div>
-        <div className="rounded-2xl sm:rounded-3xl bg-[var(--body)] p-4 sm:p-5 shadow-xl border border-white/10">
-          <p className="text-xs sm:text-sm text-gray-300">Urgentes</p>
-          <p className="text-2xl sm:text-3xl font-black text-amber-400">{stats.urgente}</p>
-        </div>
-        <div className="rounded-2xl sm:rounded-3xl bg-[var(--body)] p-4 sm:p-5 shadow-xl border border-white/10">
-          <p className="text-xs sm:text-sm text-gray-300">Agotados</p>
-          <p className="text-2xl sm:text-3xl font-black text-red-400">{stats.agotado}</p>
-        </div>
-      </div>
-
-      {/* Controles y Filtros */}
-      <div className="bg-[var(--body)] p-4 sm:p-6 rounded-2xl sm:rounded-3xl shadow-xl space-y-4 max-w-full">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-          <input
-            type="text"
-            value={filters.search}
-            onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
-            placeholder="Buscar..."
-            className="px-4 py-3 rounded-xl sm:rounded-2xl border border-gray-300/30 bg-[var(--body)] text-white w-full focus:outline-none focus:border-red-500 text-sm sm:text-base"
-          />
-
+      <Panel
+        title="Filtros"
+        description="La búsqueda se aplica automáticamente al dejar de escribir."
+        action={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setFilters(EMPTY_FILTERS)}
+            disabled={
+              !filters.search && filters.status === "all" && filters.type === "all"
+            }
+          >
+            Limpiar
+          </Button>
+        }
+        contentClassName="p-4"
+      >
+        <div className="grid gap-2 sm:grid-cols-3">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              type="search"
+              value={filters.search}
+              onChange={(event) =>
+                setFilters((previous) => ({ ...previous, search: event.target.value }))
+              }
+              placeholder="Buscar insumo o instrumento"
+              aria-label="Buscar en el inventario"
+              className="pl-8"
+            />
+          </div>
           <select
             value={filters.status}
-            onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}
-            className="px-4 py-3 rounded-xl sm:rounded-2xl border border-gray-300/30 bg-[var(--body)] text-white w-full text-sm sm:text-base"
+            onChange={(event) =>
+              setFilters((previous) => ({ ...previous, status: event.target.value }))
+            }
+            aria-label="Filtrar por estado del stock"
+            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <option value="all">Todos los estados</option>
             <option value="ok">Normal</option>
             <option value="low">Urgente</option>
             <option value="out">Agotado</option>
           </select>
-
           <select
             value={filters.type}
-            onChange={(e) => setFilters((p) => ({ ...p, type: e.target.value }))}
-            className="px-4 py-3 rounded-xl sm:rounded-2xl border border-gray-300/30 bg-[var(--body)] text-white w-full text-sm sm:text-base"
+            onChange={(event) =>
+              setFilters((previous) => ({ ...previous, type: event.target.value }))
+            }
+            aria-label="Filtrar por tipo de ítem"
+            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <option value="all">Todos los tipos</option>
             <option value="ingrediente">Ingredientes</option>
             <option value="instrumento">Instrumentos</option>
           </select>
         </div>
+      </Panel>
 
-        <div className="flex flex-wrap gap-2 sm:gap-3">
-          <button
-            onClick={() => setFilters(EMPTY_FILTERS)}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 transition-colors text-xs sm:text-sm"
-          >
-            Limpiar filtros
-          </button>
-          <button
-            onClick={fetchItems}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white/10 text-white font-bold hover:bg-white/15 transition-colors text-xs sm:text-sm"
-          >
-            Refrescar
-          </button>
-        </div>
-      </div>
-
-      {/* Contenedor principal de items */}
-      <div className="bg-[var(--body)] rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden w-full">
+      <Panel
+        title="Stock actual"
+        description={`${items.length} ítems según los filtros aplicados.`}
+        contentClassName="p-0"
+      >
         {loading ? (
-          <div className="p-8 text-center text-white">Cargando inventario...</div>
+          <div className="px-5 py-4">
+            <LoadingState label="Cargando inventario…" rows={6} />
+          </div>
         ) : error ? (
-          <div className="p-8 text-center text-red-500">{error}</div>
+          <div className="px-5 py-4">
+            <ErrorState message={error} onRetry={reload} />
+          </div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-white">No hay registros de inventario</div>
+          <EmptyState
+            icon={Package}
+            title="No hay ítems que coincidan"
+            description="Probá con otra búsqueda o quitá los filtros de estado y tipo."
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+                Limpiar filtros
+              </Button>
+            }
+          />
         ) : (
           <>
-            {/* Vista en Tarjetas para pantallas móviles (< md) */}
-            <div className="block md:hidden divide-y divide-white/10">
+            <div className="divide-y divide-border/60 md:hidden">
               {items.map((item) => {
                 const estado = getEstado(item);
                 return (
-                  <div key={item.item_id} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="font-bold text-white text-base truncate">{item.nombre || "N/D"}</div>
-                        <div className="text-xs text-gray-400 line-clamp-2">
-                          {item.descripcion || "Sin descripción"}
-                        </div>
-                      </div>
-                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold shrink-0 ${estado.cls}`}>
-                        {estado.text}
+                  <button
+                    key={item.item_id}
+                    type="button"
+                    onClick={() => openDetail(item)}
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground/70">
+                      <Package className="size-4" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-medium text-foreground">
+                          {item.nombre || "Sin nombre"}
+                        </span>
+                        <StatusPill tone={estado.tone}>{estado.text}</StatusPill>
                       </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs bg-black/20 p-3 rounded-xl border border-white/5">
-                      <div>
-                        <span className="text-gray-400 block">Tipo / Unidad:</span>
-                        <span className="text-white font-medium capitalize">{item.tipo || "N/D"} ({item.unit || "unid"})</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block">Disponible:</span>
-                        <span className="text-white font-bold">{formatNumber(item.stock_available)}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block">Reservado:</span>
-                        <span className="text-white">{formatNumber(item.stock_reserved)}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 block">Mín / Máx:</span>
-                        <span className="text-white">{formatNumber(item.stock_min)} / {formatNumber(item.stock_max)}</span>
-                      </div>
-                    </div>
-
-                    <button
-                      onClick={() => openModal(item)}
-                      className="w-full py-2.5 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 text-xs transition-colors text-center"
-                    >
-                      Ver Detalle e Historial
-                    </button>
-                  </div>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Disponible {formatQty(item.stock_available)} {item.unit || "unid"} · mínimo{" "}
+                        {formatQty(item.stock_min)}
+                      </span>
+                    </span>
+                  </button>
                 );
               })}
             </div>
 
-            {/* Vista en Tabla ajustada para evitar desbordes (>= md) */}
-            <div className="hidden md:block w-full overflow-x-auto">
-              <table className="w-full text-left border-collapse table-fixed">
-                <thead className="bg-[var(--body2)] text-white border-b border-white/10 text-xs sm:text-sm">
-                  <tr>
-                    <th className="p-3 lg:p-4 w-[25%]">Nombre</th>
-                    <th className="p-3 lg:p-4 w-[12%]">Tipo</th>
-                    <th className="p-3 lg:p-4 w-[10%]">Unidad</th>
-                    <th className="p-3 lg:p-4 w-[11%] text-right">Disponible</th>
-                    <th className="p-3 lg:p-4 w-[10%] text-right">Reservado</th>
-                    <th className="p-3 lg:p-4 w-[9%] text-right">Mínimo</th>
-                    <th className="p-3 lg:p-4 w-[9%] text-right">Máximo</th>
-                    <th className="p-3 lg:p-4 w-[8%] text-center">Estado</th>
-                    <th className="p-3 lg:p-4 w-[6%] text-center">Acción</th>
+            <div className="hidden w-full overflow-x-auto md:block">
+              <table className="w-full min-w-[860px] text-sm">
+                <thead>
+                  <tr className="border-b border-border/70 bg-muted/40 text-left text-xs text-muted-foreground">
+                    <th className="px-4 py-3 font-medium">Nombre</th>
+                    <th className="px-4 py-3 font-medium">Tipo</th>
+                    <th className="px-4 py-3 font-medium">Unidad</th>
+                    <th className="px-4 py-3 text-right font-medium">Disponible</th>
+                    <th className="px-4 py-3 text-right font-medium">Reservado</th>
+                    <th className="px-4 py-3 text-right font-medium">Mínimo</th>
+                    <th className="px-4 py-3 text-right font-medium">Máximo</th>
+                    <th className="px-4 py-3 font-medium">Estado</th>
+                    <th className="px-4 py-3 text-right font-medium">Acción</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/10 text-xs sm:text-sm text-white">
+                <tbody className="divide-y divide-border/60">
                   {items.map((item) => {
                     const estado = getEstado(item);
                     return (
-                      <tr key={item.item_id} className="hover:bg-white/5 transition-colors">
-                        <td className="p-3 lg:p-4">
-                          <div className="font-semibold truncate" title={item.nombre}>{item.nombre || "N/D"}</div>
-                          <div className="text-xs text-gray-400 truncate" title={item.descripcion}>
+                      <tr key={item.item_id} className="transition-colors hover:bg-muted/40">
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-foreground">{item.nombre || "Sin nombre"}</p>
+                          <p className="max-w-[280px] truncate text-xs text-muted-foreground">
                             {item.descripcion || "Sin descripción"}
-                          </div>
+                          </p>
                         </td>
-                        <td className="p-3 lg:p-4 capitalize truncate">{item.tipo || "N/D"}</td>
-                        <td className="p-3 lg:p-4 truncate">{item.unit || "unidad"}</td>
-                        <td className="p-3 lg:p-4 text-right font-bold truncate">{formatNumber(item.stock_available)}</td>
-                        <td className="p-3 lg:p-4 text-right truncate">{formatNumber(item.stock_reserved)}</td>
-                        <td className="p-3 lg:p-4 text-right truncate">{formatNumber(item.stock_min)}</td>
-                        <td className="p-3 lg:p-4 text-right truncate">{formatNumber(item.stock_max)}</td>
-                        <td className="p-3 lg:p-4 text-center">
-                          <span className={`inline-flex px-2 py-1 rounded-full text-[10px] lg:text-xs font-bold ${estado.cls}`}>
-                            {estado.text}
-                          </span>
+                        <td className="px-4 py-3 capitalize text-muted-foreground">
+                          {item.tipo || "—"}
                         </td>
-                        <td className="p-3 lg:p-4 text-center">
-                          <button
-                            onClick={() => openModal(item)}
-                            className="px-2.5 py-1.5 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 text-xs transition-colors"
+                        <td className="px-4 py-3 text-muted-foreground">{item.unit || "unidad"}</td>
+                        <td className="px-4 py-3 text-right font-medium tabular-nums text-foreground">
+                          {formatQty(item.stock_available)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                          {formatQty(item.stock_reserved)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                          {formatQty(item.stock_min)}
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                          {formatQty(item.stock_max)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <StatusPill tone={estado.tone}>{estado.text}</StatusPill>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openDetail(item)}
                           >
                             Ver
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -374,169 +446,192 @@ const Inventario = () => {
             </div>
           </>
         )}
-      </div>
+      </Panel>
 
-      {/* Modal de Detalle / Movimientos */}
-      {selectedItem && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-5xl max-h-[90vh] flex flex-col rounded-2xl sm:rounded-3xl bg-[var(--body)] text-white border border-white/10 shadow-2xl overflow-hidden mx-2">
-            
-            {/* Header Modal */}
-            <div className="flex items-start justify-between gap-3 p-4 sm:p-6 border-b border-white/10 shrink-0">
-              <div className="min-w-0">
-                <h2 className="text-lg sm:text-2xl font-black truncate">{selectedItem.nombre}</h2>
-                <p className="text-xs sm:text-sm text-gray-300 truncate">
-                  {selectedItem.tipo} · {selectedItem.unit}
-                </p>
+      <Dialog open={Boolean(selectedItem)} onOpenChange={(open) => (!open ? closeDetail() : null)}>
+        <DialogContent className="max-h-[92vh] overflow-y-auto bg-card font-sans sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+              {selectedItem?.nombre}
+            </DialogTitle>
+            <DialogDescription className="leading-6">
+              {selectedItem?.tipo || "Sin tipo"} · {selectedItem?.unit || "unidad"}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="space-y-4">
+              <div className="rounded-lg border border-border/70">
+                <div className="flex items-center gap-2 border-b border-border/60 px-4 py-2.5">
+                  <SlidersHorizontal className="size-4 text-brand-soft" aria-hidden="true" />
+                  <h3 className="text-sm font-semibold text-foreground">Resumen del ítem</h3>
+                </div>
+                <dl className="px-4 py-2">
+                  <DetailRow label="Disponible">{formatQty(selectedItem?.stock_available)}</DetailRow>
+                  <DetailRow label="Reservado">{formatQty(selectedItem?.stock_reserved)}</DetailRow>
+                  <DetailRow label="Mínimo">{formatQty(selectedItem?.stock_min)}</DetailRow>
+                  <DetailRow label="Máximo">{formatQty(selectedItem?.stock_max)}</DetailRow>
+                </dl>
               </div>
-              <button
-                onClick={closeModal}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 text-xs sm:text-sm transition-colors shrink-0"
-              >
-                Cerrar
-              </button>
-            </div>
 
-            {/* Body Modal Scrollable */}
-            <div className="overflow-y-auto p-4 sm:p-6 space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                
-                {/* Columna Izquierda: Resumen y Formulario */}
-                <div className="space-y-4">
-                  <div className="rounded-2xl bg-black/20 p-4 sm:p-5 border border-white/5">
-                    <h3 className="font-bold text-base sm:text-lg mb-3">Resumen del ítem</h3>
-                    <div className="grid grid-cols-2 gap-2.5 text-xs sm:text-sm">
-                      <p><span className="text-gray-400 block sm:inline">Disponible:</span> <strong className="text-white">{formatNumber(selectedItem.stock_available)}</strong></p>
-                      <p><span className="text-gray-400 block sm:inline">Reservado:</span> <strong className="text-white">{formatNumber(selectedItem.stock_reserved)}</strong></p>
-                      <p><span className="text-gray-400 block sm:inline">Mínimo:</span> <strong className="text-white">{formatNumber(selectedItem.stock_min)}</strong></p>
-                      <p><span className="text-gray-400 block sm:inline">Máximo:</span> <strong className="text-white">{formatNumber(selectedItem.stock_max)}</strong></p>
-                    </div>
+              <form onSubmit={submitMovement} className="space-y-3 rounded-lg border border-border/70 p-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Registrar movimiento</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{movementHelp}</p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="movement-type">Tipo de movimiento</Label>
+                    <select
+                      id="movement-type"
+                      value={form.movement_type}
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, movement_type: event.target.value }))
+                      }
+                      className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    >
+                      {MOVEMENT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  <div className="rounded-2xl bg-black/20 p-4 sm:p-5 border border-white/5">
-                    <h3 className="font-bold text-base sm:text-lg mb-3">Movimiento manual</h3>
-                    <form onSubmit={submitMovement} className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <select
-                          value={form.movement_type}
-                          onChange={(e) => setForm((p) => ({ ...p, movement_type: e.target.value }))}
-                          className="px-3.5 py-2.5 rounded-xl bg-[var(--body)] border border-white/20 text-white text-xs sm:text-sm w-full"
-                        >
-                          <option value="adjust">Ajuste</option>
-                          <option value="in">Entrada</option>
-                          <option value="out">Salida</option>
-                          <option value="reserve">Reservar</option>
-                          <option value="release">Liberar</option>
-                        </select>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="movement-quantity">Cantidad</Label>
+                    <Input
+                      id="movement-quantity"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      required
+                      value={form.quantity}
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, quantity: event.target.value }))
+                      }
+                    />
+                  </div>
 
-                        <input
-                          type="number"
-                          min="1"
-                          value={form.quantity}
-                          onChange={(e) => setForm((p) => ({ ...p, quantity: e.target.value }))}
-                          className="px-3.5 py-2.5 rounded-xl bg-[var(--body)] border border-white/20 text-white text-xs sm:text-sm w-full"
-                          placeholder="Cantidad"
-                          required
-                        />
+                  <div className="space-y-1.5">
+                    <Label htmlFor="movement-reference">Referencia</Label>
+                    <Input
+                      id="movement-reference"
+                      value={form.reference_type}
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, reference_type: event.target.value }))
+                      }
+                      placeholder="manual, orden, factura…"
+                    />
+                  </div>
 
-                        <input
-                          type="number"
-                          value={form.reference_id}
-                          onChange={(e) => setForm((p) => ({ ...p, reference_id: e.target.value }))}
-                          className="px-3.5 py-2.5 rounded-xl bg-[var(--body)] border border-white/20 text-white text-xs sm:text-sm w-full"
-                          placeholder="ID referencia"
-                        />
-
-                        <input
-                          type="text"
-                          value={form.reference_type}
-                          onChange={(e) => setForm((p) => ({ ...p, reference_type: e.target.value }))}
-                          className="px-3.5 py-2.5 rounded-xl bg-[var(--body)] border border-white/20 text-white text-xs sm:text-sm w-full"
-                          placeholder="Tipo referencia"
-                        />
-                      </div>
-
-                      <textarea
-                        value={form.notes}
-                        onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-                        className="w-full min-h-[80px] px-3.5 py-2.5 rounded-xl bg-[var(--body)] border border-white/20 text-white text-xs sm:text-sm"
-                        placeholder="Observaciones..."
-                      />
-
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="w-full py-3 rounded-xl bg-red-700 text-white font-bold hover:bg-red-800 disabled:opacity-60 transition-colors text-xs sm:text-sm"
-                      >
-                        {saving ? "Guardando..." : "Registrar movimiento"}
-                      </button>
-                    </form>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="movement-reference-id">ID de referencia</Label>
+                    <Input
+                      id="movement-reference-id"
+                      type="number"
+                      min="0"
+                      value={form.reference_id}
+                      onChange={(event) =>
+                        setForm((previous) => ({ ...previous, reference_id: event.target.value }))
+                      }
+                    />
                   </div>
                 </div>
 
-                {/* Columna Derecha: Historial */}
-                <div className="rounded-2xl bg-black/20 p-4 sm:p-5 border border-white/5 flex flex-col min-w-0">
-                  <h3 className="font-bold text-base sm:text-lg mb-3">Historial de movimientos</h3>
-                  {movimientosLoading ? (
-                    <div className="text-center text-white py-8 text-xs sm:text-sm">Cargando movimientos...</div>
-                  ) : movimientosError ? (
-                    <div className="text-center text-red-400 py-8 text-xs sm:text-sm">{movimientosError}</div>
-                  ) : movimientos.length === 0 ? (
-                    <div className="text-center text-gray-300 py-8 text-xs sm:text-sm">No hay movimientos registrados</div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="movement-notes">Observaciones</Label>
+                  <textarea
+                    id="movement-notes"
+                    value={form.notes}
+                    onChange={(event) =>
+                      setForm((previous) => ({ ...previous, notes: event.target.value }))
+                    }
+                    className="min-h-[70px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    placeholder="Motivo del movimiento (opcional)"
+                  />
+                </div>
+
+                {actionFeedback ? (
+                  <div
+                    role={actionFeedback.type === "error" ? "alert" : "status"}
+                    className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${
+                      actionFeedback.type === "error"
+                        ? "border-destructive/25 bg-destructive/[0.05] text-destructive"
+                        : "border-success/30 bg-success/10 text-success"
+                    }`}
+                  >
+                    {actionFeedback.type === "error" ? (
+                      <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{actionFeedback.text}</span>
+                  </div>
+                ) : null}
+
+                <Button type="submit" className="w-full" disabled={saving}>
+                  {saving ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <>
-                      {/* Vista Móvil del Historial */}
-                      <div className="block sm:hidden space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                        {movimientos.map((m) => (
-                          <div key={m.movement_id || Math.random()} className="bg-white/5 p-3 rounded-xl text-xs space-y-1">
-                            <div className="flex justify-between text-gray-400">
-                              <span>{String(m.created_at || "").slice(0, 10)}</span>
-                              <span className="font-bold text-white capitalize">{m.movement_type}</span>
-                            </div>
-                            <div className="flex justify-between font-semibold">
-                              <span>Cant: {formatNumber(m.quantity)}</span>
-                              <span className="text-gray-300">{m.reference_type} #{m.reference_id}</span>
-                            </div>
-                            {m.notes && <p className="text-gray-400 text-[11px] italic break-words">{m.notes}</p>}
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Vista Escritorio del Historial */}
-                      <div className="hidden sm:block overflow-x-auto max-h-[400px] w-full">
-                        <table className="w-full text-left text-xs sm:text-sm table-fixed">
-                          <thead className="text-gray-300 border-b border-white/10 sticky top-0 bg-[var(--body)]">
-                            <tr>
-                              <th className="p-2 w-[22%]">Fecha</th>
-                              <th className="p-2 w-[18%]">Tipo</th>
-                              <th className="p-2 w-[18%] text-right">Cant.</th>
-                              <th className="p-2 w-[22%]">Ref.</th>
-                              <th className="p-2 w-[20%]">Notas</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-white/10">
-                            {movimientos.map((m) => (
-                              <tr key={m.movement_id || Math.random()} className="hover:bg-white/5">
-                                <td className="p-2 truncate text-gray-300">{String(m.created_at || "").slice(0, 10)}</td>
-                                <td className="p-2 capitalize font-medium truncate">{m.movement_type}</td>
-                                <td className="p-2 text-right font-bold truncate">{formatNumber(m.quantity)}</td>
-                                <td className="p-2 truncate">{m.reference_type} #{m.reference_id}</td>
-                                <td className="p-2 truncate" title={m.notes}>{m.notes || "-"}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
+                    <SlidersHorizontal className="size-4" aria-hidden="true" />
                   )}
-                </div>
-
-              </div>
+                  {saving ? "Guardando…" : "Registrar movimiento"}
+                </Button>
+              </form>
             </div>
 
+            <div className="rounded-lg border border-border/70">
+              <div className="flex items-center gap-2 border-b border-border/60 px-4 py-2.5">
+                <History className="size-4 text-brand-soft" aria-hidden="true" />
+                <h3 className="text-sm font-semibold text-foreground">Historial de movimientos</h3>
+              </div>
+              <div className="p-2">
+                {movementsLoading ? (
+                  <LoadingState label="Cargando movimientos…" rows={4} />
+                ) : movementsError ? (
+                  <ErrorState message={movementsError} />
+                ) : movements.length === 0 ? (
+                  <EmptyState
+                    icon={History}
+                    title="Sin movimientos"
+                    description="Este ítem todavía no registra entradas, salidas ni ajustes."
+                  />
+                ) : (
+                  <ul className="max-h-[420px] divide-y divide-border/60 overflow-y-auto">
+                    {movements.map((movement, index) => (
+                      <li
+                        key={movement.movement_id ?? `${movement.created_at}-${index}`}
+                        className="px-2 py-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs capitalize text-foreground">
+                            {MOVEMENT_OPTIONS.find((option) => option.value === movement.movement_type)?.label ||
+                              movement.movement_type}
+                          </span>
+                          <span className="text-sm font-semibold tabular-nums text-foreground">
+                            {formatQty(movement.quantity)}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                          <span>{formatDateTime(movement.created_at)}</span>
+                          <span>
+                            {movement.reference_type || "manual"} #{movement.reference_id ?? 0}
+                          </span>
+                        </div>
+                        {movement.notes ? (
+                          <p className="mt-1 text-xs text-muted-foreground">{movement.notes}</p>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

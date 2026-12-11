@@ -1,496 +1,488 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, ChefHat, Clock, Loader2, Package, Play } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { useAuth } from "../../contexts/AuthContext";
+import { formatDateTime, formatMoney, formatNumber, minutesSince } from "../../lib/format";
+import PageHeader from "../../Components/dashboard/PageHeader";
+import Panel from "../../Components/dashboard/Panel";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusPill,
+} from "../../Components/dashboard/States";
+import { Button } from "@/Components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/Components/ui/dialog";
 
-const formatNumber = (value) =>
-  Number(value || 0).toLocaleString("es-VE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-
-const formatDateTime = (value) => {
-  if (!value) return "Sin hora";
-  const d = new Date(String(value).replace(" ", "T"));
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 19);
-  return d.toLocaleString("es-VE", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-};
-
-const getElapsedMinutes = (value) => {
-  if (!value) return 0;
-  const d = new Date(String(value).replace(" ", "T"));
-  if (Number.isNaN(d.getTime())) return 0;
-  return Math.floor((Date.now() - d.getTime()) / 60000);
+const fetchJson = async (url, options) => {
+  const response = await fetch(url, options);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) {
+    throw new Error(data?.error || `No se pudo completar la acción (${response.status})`);
+  }
+  return data;
 };
 
 const PedidosPendientes = () => {
   const { user } = useAuth();
   const chefUserId = Number(user?.user_id || user?.id || 0);
 
-  const [orders, setOrders] = useState([]);
+  const [pending, setPending] = useState([]);
+  const [mine, setMine] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedItems, setSelectedItems] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
 
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [, setNowTick] = useState(0);
 
-  const [savingId, setSavingId] = useState(null);
-  const [animatingOutId, setAnimatingOutId] = useState(null);
-
-  const [nowTick, setNowTick] = useState(Date.now());
-
-  const activeOrder = useMemo(
-    () =>
-      orders.find(
-        (o) =>
-          Number(o.chef_user_id || 0) === chefUserId &&
-          String(o.kitchen_status || "") === "en_cocina"
-      ) || null,
-    [orders, chefUserId]
-  );
-
-  const fetchOrders = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch(
-        `${API_BASE_URL}/chef_orders?action=pending&chef_user_id=${chefUserId}`
-      );
-      const data = await res.json();
-      setOrders(Array.isArray(data?.data) ? data.data : []);
-    } catch {
-      setOrders([]);
-    } finally {
+  useEffect(() => {
+    if (!chefUserId) {
       setLoading(false);
+      setError("Tu usuario no tiene un identificador válido de cocina.");
+      return undefined;
     }
+
+    const controller = new AbortController();
+
+    const load = async () => {
+      try {
+        const [pendingData, mineData] = await Promise.all([
+          fetchJson(
+            `${API_BASE_URL}/chef_orders?action=pending&chef_user_id=${chefUserId}`,
+            { signal: controller.signal }
+          ),
+          fetchJson(
+            `${API_BASE_URL}/chef_orders?action=mine&chef_user_id=${chefUserId}`,
+            { signal: controller.signal }
+          ),
+        ]);
+
+        if (controller.signal.aborted) return;
+        setPending(Array.isArray(pendingData.data) ? pendingData.data : []);
+        setMine(Array.isArray(mineData.data) ? mineData.data : []);
+        setError("");
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setPending([]);
+        setMine([]);
+        setError(err.message || "Error de red");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    load();
+    return () => controller.abort();
+  }, [chefUserId, reloadKey]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const reload = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
   };
 
-  const fetchDetail = async (orderId) => {
+  const activeOrder = mine[0] ?? null;
+  const hasActive = mine.length > 0;
+
+  const openDetail = async (order) => {
+    setSelectedOrder(order);
+    setSelectedItems([]);
+    setDetailError("");
+    setActionError("");
+    setConfirmAbandon(false);
+    setDetailLoading(true);
+
     try {
-      setDetailLoading(true);
-      const res = await fetch(
-        `${API_BASE_URL}/chef_orders?action=detail&order_id=${orderId}`
+      const data = await fetchJson(
+        `${API_BASE_URL}/chef_orders?action=detail&order_id=${order.order_id}`
       );
-      const data = await res.json();
-      setSelectedOrder(data?.data?.order || null);
-      setSelectedItems(Array.isArray(data?.data?.items) ? data.data.items : []);
-      setDetailOpen(true);
-      setClosing(false);
+      setSelectedOrder(data.data?.order ?? order);
+      setSelectedItems(Array.isArray(data.data?.items) ? data.data.items : []);
+    } catch (err) {
+      setDetailError(err.message || "No se pudo cargar el detalle");
     } finally {
       setDetailLoading(false);
     }
   };
 
-  useEffect(() => {
+  const closeDetail = () => {
+    setSelectedOrder(null);
+    setSelectedItems([]);
+    setDetailError("");
+    setActionError("");
+    setConfirmAbandon(false);
+  };
+
+  const refreshLists = async () => {
+    const [pendingData, mineData] = await Promise.all([
+      fetchJson(`${API_BASE_URL}/chef_orders?action=pending&chef_user_id=${chefUserId}`),
+      fetchJson(`${API_BASE_URL}/chef_orders?action=mine&chef_user_id=${chefUserId}`),
+    ]);
+    setPending(Array.isArray(pendingData.data) ? pendingData.data : []);
+    setMine(Array.isArray(mineData.data) ? mineData.data : []);
+  };
+
+  const runAction = async (action, orderId) => {
     if (!chefUserId) return;
-    fetchOrders();
-  }, [chefUserId]);
-
-  useEffect(() => {
-    const t = setInterval(() => setNowTick(Date.now()), 30000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      const assigned =
-        selectedOrder &&
-        String(selectedOrder.kitchen_status || "") === "en_cocina";
-
-      if (e.key === "Escape" && assigned) {
-        e.preventDefault();
-      }
-
-      if (e.key === "Escape" && !assigned) {
-        closeModal();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedOrder]);
-
-  const assignOrder = async (orderId) => {
-    if (!chefUserId) return;
-    if (activeOrder && Number(activeOrder.order_id) !== Number(orderId)) return;
+    setSaving(true);
+    setActionError("");
 
     try {
-      setSavingId(orderId);
-      const res = await fetch(`${API_BASE_URL}/chef_orders`, {
+      await fetchJson(`${API_BASE_URL}/chef_orders`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           order_id: orderId,
-          action: "assign",
+          action,
           chef_user_id: chefUserId,
           kitchen_notes: "",
         }),
       });
 
-      const result = await res.json();
+      await refreshLists();
 
-      setAnimatingOutId(orderId);
-      await fetchOrders();
-
-      if (result?.success) {
-        await fetchDetail(orderId);
+      if (action === "assign") {
+        await openDetail({ order_id: orderId, ...(pending.find((order) => order.order_id === orderId) || {}) });
+      } else {
+        closeDetail();
       }
-
-      setTimeout(() => setAnimatingOutId(null), 250);
+    } catch (err) {
+      setActionError(err.message || "No se pudo completar la acción");
     } finally {
-      setSavingId(null);
+      setSaving(false);
     }
   };
 
-  const openAndAssign = async (order) => {
-    if (
-      activeOrder &&
-      Number(activeOrder.order_id) !== Number(order.order_id)
-    ) {
-      return;
-    }
-    await assignOrder(order.order_id);
+  const orderUnits = selectedItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const elapsed = selectedOrder?.assigned_at ? minutesSince(selectedOrder.assigned_at) : 0;
+  const isDelayed = Boolean(selectedOrder?.assigned_at) && elapsed > 20;
+  const selectedIsActive = selectedOrder?.kitchen_status === "en_cocina";
+
+  const renderOrderCard = (order, mode) => {
+    const isActive = mode === "active";
+    const elapsedMinutes = order.assigned_at ? minutesSince(order.assigned_at) : 0;
+    const delayed = isActive && elapsedMinutes > 20;
+
+    return (
+      <li
+        key={order.order_id}
+        className={`rounded-xl border bg-card p-4 transition-colors ${
+          delayed ? "border-brand/40" : isActive ? "border-warning/40" : "border-border"
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">
+              Orden #{order.order_number ?? order.order_id}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {order.customer_name || "Cliente"} · {formatDateTime(order.created_at)}
+            </p>
+          </div>
+          <StatusPill tone={isActive ? (delayed ? "danger" : "warning") : "neutral"}>
+            {isActive ? (delayed ? "Demorada" : "En trabajo") : "Pendiente"}
+          </StatusPill>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>{Number(order.items_count || 0)} comidas distintas</span>
+          <span>{Number(order.total_items || 0)} unidades</span>
+          {isActive ? <span>Hace {elapsedMinutes} min</span> : null}
+        </div>
+
+        <div className="mt-3 flex items-center justify-end gap-2">
+          {isActive ? (
+            <Button type="button" size="sm" variant="outline" onClick={() => openDetail(order)}>
+              Ver orden
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => runAction("assign", order.order_id)}
+              disabled={saving || hasActive}
+              title={hasActive ? "Terminá o abandoná tu orden activa primero" : undefined}
+            >
+              {saving ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Play className="size-4" aria-hidden="true" />
+              )}
+              Tomar orden
+            </Button>
+          )}
+        </div>
+      </li>
+    );
   };
-
-  const closeModal = () => {
-    setClosing(true);
-    setTimeout(() => {
-      setDetailOpen(false);
-      setClosing(false);
-      setSelectedOrder(null);
-      setSelectedItems([]);
-    }, 180);
-  };
-
-  const abandonOrder = async (orderId) => {
-    if (!chefUserId) return;
-
-    try {
-      setSavingId(orderId);
-      await fetch(`${API_BASE_URL}/chef_orders`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          order_id: orderId,
-          action: "abandon",
-          chef_user_id: chefUserId,
-          kitchen_notes: "",
-        }),
-      });
-
-      setClosing(true);
-      setTimeout(() => {
-        setDetailOpen(false);
-        setClosing(false);
-        setSelectedOrder(null);
-        setSelectedItems([]);
-      }, 180);
-
-      await fetchOrders();
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  const completeOrder = async (orderId) => {
-    if (!chefUserId) return;
-
-    try {
-      setSavingId(orderId);
-      await fetch(`${API_BASE_URL}/chef_orders`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          order_id: orderId,
-          action: "complete",
-          chef_user_id: chefUserId,
-          kitchen_notes: "",
-        }),
-      });
-
-      setAnimatingOutId(orderId);
-      setTimeout(() => {
-        setDetailOpen(false);
-        setClosing(false);
-        setSelectedOrder(null);
-        setSelectedItems([]);
-      }, 220);
-
-      await fetchOrders();
-      setTimeout(() => setAnimatingOutId(null), 280);
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  const visibleOrders = activeOrder
-    ? orders.filter((o) => Number(o.order_id) === Number(activeOrder.order_id))
-    : orders;
-
-  const canDismiss =
-    !selectedOrder ||
-    String(selectedOrder.kitchen_status || "") !== "en_cocina";
-
-  const modalUnits = selectedItems.reduce(
-    (sum, item) => sum + Number(item.quantity || 0),
-    0
-  );
-
-  const assignedTime = selectedOrder?.assigned_at;
-const elapsedMinutes = useMemo(() => {
-  if (!assignedTime) return 0;
-  const d = new Date(String(assignedTime).replace(" ", "T"));
-  if (Number.isNaN(d.getTime())) return 0;
-  return Math.floor((Date.now() - d.getTime()) / 60000);
-}, [assignedTime, nowTick]);
-const isDelayed = !!assignedTime && elapsedMinutes > 20;
 
   return (
-    <div className="space-y-5 mt-16 xl:mt-0 mx-4 sm:mx-6 text-center">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-2xl sm:text-4xl font-black text-white border-b-1 pb-2 border-red-900 mt-6">
-          Pedidos pendientes
-        </h2>
-        <p className="text-sm sm:text-base text-gray-300">
-          {activeOrder
-            ? `Tienes una orden activa: #${activeOrder.order_id}. Debes abandonarla para tomar otra.`
-            : `${visibleOrders.length} órdenes disponibles para cocina.`}
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Pedidos pendientes"
+        description="Tomá una orden para empezar a cocinar, seguí el tiempo transcurrido y marcala como culminada al despachar."
+        meta="Cocina"
+        actions={
+          <StatusPill tone={activeOrder ? "warning" : pending.length ? "brand" : "success"}>
+            {activeOrder ? "Turno en curso" : `${pending.length} por tomar`}
+          </StatusPill>
+        }
+      />
+
+      {activeOrder ? (
+        <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 px-4 py-3 text-sm text-foreground" role="status">
+          <Clock className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+          <p>
+            Tenés una orden activa (#{activeOrder.order_number ?? activeOrder.order_id}). Culminala o
+            abandonala antes de tomar otra.
+          </p>
+        </div>
+      ) : null}
 
       {loading ? (
-        <div className="p-8 text-center text-white rounded-3xl bg-[var(--body)] border border-white/10">
-          Cargando pedidos...
-        </div>
-      ) : visibleOrders.length === 0 ? (
-        <div className="p-8 text-center text-white rounded-3xl bg-[var(--body)] border border-white/10">
-          No hay pedidos pendientes
-        </div>
+        <LoadingState label="Cargando pedidos pendientes…" rows={6} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={reload} />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {visibleOrders.map((order) => {
-            const isActive =
-              Number(activeOrder?.order_id || 0) === Number(order.order_id);
-            const itemCount = Number(order.items_count || 0);
-            const totalItems = Number(order.total_items || 0);
+        <div className="space-y-4">
+          {mine.length > 0 ? (
+            <Panel
+              title="En trabajo"
+              description="Pedidos que ya tomaste y están en cocina."
+              action={<StatusPill tone="warning">{mine.length}</StatusPill>}
+              contentClassName="p-3"
+            >
+              <ul className="grid gap-2 lg:grid-cols-2">{mine.map((order) => renderOrderCard(order, "active"))}</ul>
+            </Panel>
+          ) : null}
 
-            return (
-              <div
-                key={order.order_id}
-                className={[
-                  "rounded-3xl bg-[var(--body)] p-4 sm:p-5 border border-white/10 hover:border-white/30 text-white shadow-md hover:shadow-black transition-all duration-200 text-left",
-                  isActive
-                    ? "ring-2 ring-amber-500 scale-[1.01]"
-                    : "hover:scale-[1.01]",
-                  animatingOutId === order.order_id
-                    ? "animate-pulse opacity-70 scale-95"
-                    : "",
-                ].join(" ")}
-              >
-                <div className="flex flex-col gap-4">
-                  <button
-                    onClick={() => openAndAssign(order)}
-                    className="text-left flex-1 w-full"
-                  >
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <h3 className="font-black text-xl">
-                        Orden #{order.order_id}
-                      </h3>
-                      <span
-                        className={[
-                          "inline-flex px-3 py-1 rounded-full text-xs font-bold",
-                          isActive
-                            ? "bg-amber-500 text-black"
-                            : "bg-red-900 text-red-300 animate-pulse",
-                        ].join(" ")}
-                      >
-                        {isActive ? "En trabajo" : "Pendiente"}
-                      </span>
-                    </div>
-
-                    <p className="text-sm text-gray-300 mt-1">
-                      {order.customer_name || "Cliente"} ·{" "}
-                      {String(order.created_at || "").slice(0, 19)}
-                    </p>
-
-                    <p className="text-sm text-gray-300 mt-2">
-                      {itemCount} comidas distintas · {totalItems} unidades
-                    </p>
-                  </button>
-
-                  <div className="text-center sm:flex-row sm:items-center gap-2 sm:justify-end">
-                    {!isActive ? (
-                      <button
-                        disabled={!!activeOrder && !isActive}
-                        onClick={() => openAndAssign(order)}
-                        className="px-5 py-3 rounded-2xl bg-red-700 text-white font-bold disabled:opacity-50 hover:cursor-pointer hover:bg-red-800 transition"
-                      >
-                        {savingId === order.order_id ? "Tomando..." : "Tomar"}
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => openAndAssign(order)}
-                        className="px-4 py-3 rounded-2xl bg-amber-500 text-black font-bold hover:bg-amber-400 transition"
-                      >
-                        Ver orden
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+          <Panel
+            title="Disponibles para tomar"
+            description={
+              hasActive
+                ? "Terminá tu orden activa para habilitar las demás."
+                : "Órdenes pagadas que todavía no tienen cocinero asignado."
+            }
+            action={<StatusPill tone={pending.length ? "brand" : "neutral"}>{pending.length}</StatusPill>}
+            contentClassName="p-3"
+          >
+            {pending.length === 0 ? (
+              <EmptyState
+                icon={ChefHat}
+                title="No hay pedidos pendientes"
+                description="Todas las órdenes pagadas ya están en cocina o fueron despachadas."
+              />
+            ) : (
+              <ul className="grid gap-2 lg:grid-cols-2">
+                {pending.map((order) => renderOrderCard(order, "pending"))}
+              </ul>
+            )}
+          </Panel>
         </div>
       )}
 
-      {detailOpen && selectedOrder && (
-        <div
-          className={[
-            "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 transition-opacity duration-200",
-            closing ? "opacity-0" : "opacity-100",
-          ].join(" ")}
-          onClick={canDismiss ? closeModal : undefined}
-        >
-          <div
-            className={[
-              "w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[var(--body)] text-white border border-white/10 shadow-2xl transform transition-transform duration-200",
-              isDelayed ? "animate-pulse ring-2 ring-red-500" : "",
-              closing ? "scale-90" : "scale-100",
-            ].join(" ")}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 p-4 sm:p-6 border-b border-white/10">
+      <Dialog
+        open={Boolean(selectedOrder)}
+        onOpenChange={(open) => {
+          if (!open) closeDetail();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto bg-card font-sans sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+              Orden #{selectedOrder?.order_number ?? selectedOrder?.order_id}
+            </DialogTitle>
+            <DialogDescription className="leading-6">
+              {selectedOrder?.customer_name || "Cliente"} · {selectedOrder?.kitchen_status || "Sin estado"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailLoading ? (
+            <LoadingState label="Cargando detalle del pedido…" rows={4} />
+          ) : detailError ? (
+            <ErrorState message={detailError} />
+          ) : (
+            <div className="space-y-4">
+              {selectedIsActive ? (
+                <div
+                  className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm ${
+                    isDelayed
+                      ? "border-brand/25 bg-brand/[0.06] text-foreground"
+                      : "border-warning/30 bg-warning/10 text-warning"
+                  }`}
+                  role="status"
+                >
+                  <Clock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-medium">
+                      {isDelayed ? `Demora de ${elapsed} minutos` : `En cocina desde hace ${elapsed} minutos`}
+                    </p>
+                    <p className="mt-0.5 text-xs opacity-80">
+                      {isDelayed
+                        ? "El cliente ya fue notificado automáticamente por la demora."
+                        : "Al superar los 20 minutos se avisa automáticamente al cliente."}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: "Estado", value: selectedOrder?.kitchen_status },
+                  { label: "Pedido", value: formatDateTime(selectedOrder?.created_at) },
+                  { label: "Comidas", value: selectedOrder?.items_count ?? selectedItems.length },
+                  { label: "Unidades", value: orderUnits },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg bg-muted/50 p-3">
+                    <dt className="text-[11px] text-muted-foreground">{item.label}</dt>
+                    <dd className="mt-1 text-sm font-semibold text-foreground">{item.value ?? "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              {selectedOrder?.total ? (
+                <div className="flex items-baseline justify-between rounded-lg border border-border/70 px-4 py-3">
+                  <span className="text-xs text-muted-foreground">Total del pedido</span>
+                  <span className="text-lg font-semibold tabular-nums text-foreground">
+                    {formatMoney(selectedOrder.total, selectedOrder.currency || "USD")}
+                  </span>
+                </div>
+              ) : null}
+
               <div>
-                <h2 className="text-2xl sm:text-3xl font-black">
-                  Orden #{selectedOrder.order_id}
-                </h2>
-                <p className="text-sm text-gray-300">
-                  {selectedOrder.customer_name || "Cliente"} ·{" "}
-                  {selectedOrder.kitchen_status}
-                </p>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Package className="size-4 text-brand-soft" aria-hidden="true" />
+                  Comidas a preparar
+                </h3>
+                {selectedItems.length === 0 ? (
+                  <p className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+                    Esta orden no tiene ítems registrados.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
+                    {selectedItems.map((item) => (
+                      <li
+                        key={item.order_item_id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      >
+                        <span className="text-sm text-foreground">{item.product_name}</span>
+                        <span className="text-sm tabular-nums text-muted-foreground">
+                          {formatNumber(item.quantity, {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 0,
+                          })}{" "}
+                          × {formatMoney(item.unit_price, selectedOrder?.currency || "USD")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              {canDismiss ? (
-                <button
-                  onClick={closeModal}
-                  className="px-4 py-2 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 transition"
+              {actionError ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/[0.05] px-4 py-3 text-sm text-destructive"
                 >
-                  Cerrar
-                </button>
-              ) : null}
-            </div>
-
-            <div className="p-4 sm:p-6 space-y-6">
-              {detailLoading ? (
-                <div className="text-center py-10 text-white">
-                  Cargando detalle...
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>{actionError}</span>
                 </div>
+              ) : null}
+
+              {selectedIsActive ? (
+                confirmAbandon ? (
+                  <div className="rounded-lg border border-brand/25 bg-brand/[0.04] p-4">
+                    <p className="text-sm font-medium text-foreground">
+                      ¿Devolver la orden a pendientes?
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Otro cocinero va a poder tomarla y se reinicia el tiempo de cocina.
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setConfirmAbandon(false)}
+                        disabled={saving}
+                      >
+                        Seguir cocinando
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => runAction("abandon", selectedOrder.order_id)}
+                        disabled={saving}
+                      >
+                        Sí, abandonar
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <DialogFooter className="gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setConfirmAbandon(true)}
+                      disabled={saving}
+                    >
+                      Abandonar
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => runAction("complete", selectedOrder.order_id)}
+                      disabled={saving}
+                    >
+                      {saving ? (
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <ChefHat className="size-4" aria-hidden="true" />
+                      )}
+                      Marcar culminada
+                    </Button>
+                  </DialogFooter>
+                )
               ) : (
-                <>
-                  {isDelayed ? (
-                    <div className="rounded-2xl bg-red-600/20 border border-red-500/40 p-4 text-red-200 animate-pulse">
-                      <p className="font-black text-lg">
-                        Haz tardado mucho ya
-                      </p>
-                      <p className="text-sm mt-1">
-                        Tiempo transcurrido: {elapsedMinutes} minutos.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl bg-black/20 p-4 text-white">
-                      <p className="text-gray-400">Tiempo transcurrido</p>
-                      <p className="font-bold">{elapsedMinutes} minutos</p>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Estado</p>
-                      <p className="font-bold">{selectedOrder.kitchen_status}</p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Hora del pedido</p>
-                      <p className="font-bold">
-                        {formatDateTime(selectedOrder.created_at)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Comidas distintas</p>
-                      <p className="font-bold">
-                        {selectedOrder.items_count || selectedItems.length || 0}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Unidades</p>
-                      <p className="font-bold">{modalUnits}</p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl bg-black/20 p-4 sm:p-5">
-                    <h3 className="font-black text-lg mb-4">
-                      Comidas a preparar
-                    </h3>
-
-                    <div className="grid gap-3">
-                      {selectedItems.map((item) => (
-                        <div
-                          key={item.order_item_id}
-                          className="rounded-2xl bg-[var(--body2)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-transform duration-200 hover:scale-[1.01]"
-                        >
-                          <div>
-                            <p className="font-bold text-base sm:text-lg">
-                              {item.product_name}
-                            </p>
-                          </div>
-
-                          <div className="text-left sm:text-right text-sm text-gray-300">
-                            <p className="text-sm text-gray-300">
-                              Cantidad: {item.quantity}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                    <button
-                      onClick={() => abandonOrder(selectedOrder.order_id)}
-                      disabled={savingId === selectedOrder.order_id}
-                      className="px-5 py-4 rounded-2xl bg-gray-700 text-white font-bold hover:bg-gray-600 transition disabled:opacity-60"
-                    >
-                      {savingId === selectedOrder.order_id
-                        ? "Procesando..."
-                        : "Abandonar orden"}
-                    </button>
-
-                    <button
-                      onClick={() => completeOrder(selectedOrder.order_id)}
-                      disabled={savingId === selectedOrder.order_id}
-                      className="px-5 py-4 rounded-2xl bg-green-600 text-white font-bold hover:bg-green-700 transition disabled:opacity-60"
-                    >
-                      {savingId === selectedOrder.order_id
-                        ? "Culminando..."
-                        : "Culminada"}
-                    </button>
-                  </div>
-                </>
+                <DialogFooter className="gap-2">
+                  <Button
+                    type="button"
+                    onClick={() => runAction("assign", selectedOrder.order_id)}
+                    disabled={saving || hasActive}
+                  >
+                    {saving ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Play className="size-4" aria-hidden="true" />
+                    )}
+                    Tomar orden
+                  </Button>
+                </DialogFooter>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

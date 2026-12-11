@@ -1,10 +1,151 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ChevronsLeft,
+  ChevronsRight,
+  FileText,
+  Filter,
+  Receipt,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { formatDate, formatMoney, formatNumber } from "../../lib/format";
+import { calculateValenciaDelivery } from "../../lib/valenciaDelivery";
+import PageHeader from "../../Components/dashboard/PageHeader";
+import Panel from "../../Components/dashboard/Panel";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusPill,
+} from "../../Components/dashboard/States";
+import { Button } from "@/Components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/Components/ui/dialog";
+import { Input } from "@/Components/ui/input";
+import { Label } from "@/Components/ui/label";
+
+const EMPTY_FILTERS = {
+  orderType: "all",
+  recordTypes: [],
+  currencies: [],
+  paymentStatuses: [],
+  searchField: "",
+  searchValue: "",
+  dateFrom: "",
+  dateTo: "",
+};
+
+const PAYMENT_STATUSES = ["pagada", "pendiente", "rechazada", "anulada"];
+
+const TYPE_OPTIONS = [
+  { key: "orders", label: "Órdenes", entity: "orders_clientes" },
+  { key: "inventory", label: "Compras", entity: "orders_shop" },
+  { key: "empleados", label: "Personal", entity: "payments_personal" },
+  { key: "fixed_costs", label: "Costos fijos", entity: "fixed_costs" },
+];
+
+const sourceLabel = (entity) => {
+  if (entity === "orders_clientes") return "Orden";
+  if (entity === "payments_personal") return "Personal";
+  if (entity === "orders_shop") return "Compra";
+  if (entity === "fixed_costs") return "Costo fijo";
+  return entity || "N/D";
+};
+
+const statusTone = (status) => {
+  const value = String(status || "").toLowerCase();
+  if (value === "pagada") return "success";
+  if (value === "pendiente") return "warning";
+  if (["anulada", "rechazada"].includes(value)) return "danger";
+  return "neutral";
+};
+
+const pick = (...values) => {
+  const found = values.find(
+    (value) => value !== undefined && value !== null && String(value).trim() !== ""
+  );
+  return found ?? "N/D";
+};
+
+const getAmount = (record) => Number(record.total || record.amount || 0);
+const getCurrency = (record) =>
+  String(record.currency || "USD").toUpperCase() === "VES" ? "VES" : "USD";
+const getRecordStatus = (record) =>
+  String(record.payment_status || record.status || record.invoice_status || "pendiente").toLowerCase();
+const getRecordDate = (record) =>
+  record.record_date ||
+  record.issue_date ||
+  record.created_at ||
+  record.paid_at ||
+  record.due_date ||
+  "";
+
+const getClientName = (record) => {
+  if (record.source_entity === "orders_clientes") {
+    return record.customer_name || record.client_name || record.order_name || "N/D";
+  }
+  if (record.source_entity === "payments_personal") return record.employee_name || "N/D";
+  if (record.source_entity === "orders_shop") {
+    return record.user_nombre || record.nombre || record.supplier_name || "N/D";
+  }
+  if (record.source_entity === "fixed_costs") return record.cost_name || "N/D";
+  return record.customer_name || record.employee_name || record.cost_name || "N/D";
+};
+
+const getDocument = (record) => {
+  if (record.source_entity === "orders_clientes") {
+    return record.customer_cedula || record.cedula || "N/D";
+  }
+  if (record.source_entity === "payments_personal") {
+    return record.employee_cedula || record.cedula || "N/D";
+  }
+  return record.customer_cedula || record.employee_cedula || record.cedula || "N/D";
+};
+
+const FilterChip = ({ active, onClick, children }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+      active
+        ? "border-brand bg-brand text-white"
+        : "border-border bg-card text-muted-foreground hover:border-brand/40 hover:text-foreground"
+    }`}
+  >
+    {children}
+  </button>
+);
+
+const DetailItem = ({ label, children }) => (
+  <div>
+    <dt className="text-[11px] text-muted-foreground">{label}</dt>
+    <dd className="mt-0.5 text-sm font-medium break-words text-foreground">{children ?? "N/D"}</dd>
+  </div>
+);
 
 const Facturas = () => {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [pageSize, setPageSize] = useState(20);
+  const [page, setPage] = useState(1);
+
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [selectedDetails, setSelectedDetails] = useState({
     invoice: null,
@@ -13,50 +154,9 @@ const Facturas = () => {
     error: "",
     extra: null,
   });
-  const [bcvRate, setBcvRate] = useState(0);
   const [savingStatusId, setSavingStatusId] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [rowsPerPage, setRowsPerPage] = useState(20);
 
-  const [filters, setFilters] = useState({
-    orderType: "all",
-    recordTypes: [],
-    currencies: [],
-    paymentStatuses: [],
-    searchField: "",
-    searchValue: "",
-    dateFrom: "",
-    dateTo: "",
-  });
-
-  const formatBs = (value) =>
-    `Bs. ${Number(value || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-  const formatMoney = (value, currency = "USD") => {
-    const num = Number(value || 0);
-    return currency === "USD"
-      ? `$${num.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      : `Bs. ${num.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
-
-  const pick = (...values) => {
-    const v = values.find(
-      (x) => x !== undefined && x !== null && String(x).trim() !== ""
-    );
-    return v ?? "N/D";
-  };
-
-  const getRateForRecord = (item) => {
-    const rate = Number(item?.exchange_rate || item?.bcv_rate || item?.rate || 0);
-    return rate > 0 ? rate : bcvRate || 1;
-  };
-
-  const toBolivares = (value, currency, rate) => {
-    const amount = Number(value || 0);
-    return currency === "USD" ? amount * Number(rate || 1) : amount;
-  };
-
-  const buildQueryParams = () => {
+  const queryParams = useMemo(() => {
     const params = new URLSearchParams();
     if (filters.orderType !== "all") params.append("order_type", filters.orderType);
     if (filters.recordTypes.length) params.append("record_types", filters.recordTypes.join(","));
@@ -64,328 +164,238 @@ const Facturas = () => {
     if (filters.paymentStatuses.length) params.append("payment_status", filters.paymentStatuses.join(","));
     if (filters.dateFrom) params.append("date_from", filters.dateFrom);
     if (filters.dateTo) params.append("date_to", filters.dateTo);
-    if (filters.searchField && filters.searchValue) params.append(filters.searchField, filters.searchValue);
+    if (filters.searchField && filters.searchValue) {
+      params.append(filters.searchField, filters.searchValue);
+    }
     return params;
-  };
+  }, [filters]);
 
-  const fetchRate = async () => {
-    try {
-      const res = await fetch("https://ve.dolarapi.com/v1/dolares/oficial");
-      const data = await res.json();
-      const rate = Number(data?.promedio || data?.venta || 0);
-      if (rate > 0) setBcvRate(rate);
-    } catch (e) {
-      console.error("Error obteniendo tasa BCV:", e);
-    }
-  };
+  const fetchRecords = useCallback(
+    async (signal) => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/dashboard_records?${queryParams.toString()}`, {
+          signal,
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.success) {
+          throw new Error(data?.error || "No se pudieron cargar los registros");
+        }
+        setRecords(Array.isArray(data.data) ? data.data : []);
+        setError("");
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setRecords([]);
+        setError(err.message || "Error de red");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [queryParams]
+  );
 
-  const fetchRecords = async () => {
-    try {
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
       setLoading(true);
-      setError("");
-      const params = buildQueryParams();
-      const res = await fetch(`${API_BASE_URL}/dashboard_records?${params.toString()}`);
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "Error cargando registros");
-      setRecords(Array.isArray(data.data) ? data.data : []);
-    } catch (e) {
-      setError(e.message);
-      setRecords([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+      fetchRecords(controller.signal);
+    }, 300);
 
-  const normalizeShopOrder = (item) => {
-    if (!item) return null;
-    return {
-      ...item,
-      user_nombre: pick(item.user_nombre, item.nombre, item.name, item.full_name, item.users?.nombre, item.users?.name, item.user?.nombre, item.user?.name),
-      user_email: pick(item.user_email, item.email, item.users?.email, item.user?.email),
-      user_telefono: pick(item.user_telefono, item.telefono, item.users?.telefono, item.user?.telefono),
-      user_rol: pick(item.user_rol, item.rol, item.users?.rol, item.user?.rol),
-      order_number: pick(item.order_number, item.shop_order_id),
-      payment_status: pick(item.payment_status, item.status, "pendiente"),
-      currency: pick(item.currency, "USD"),
-      total: Number(item.total || item.subtotal || 0),
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
     };
+  }, [fetchRecords, reloadKey]);
+
+  const reload = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
   };
 
   const fetchDetails = async (record) => {
+    setSelectedDetails({ invoice: null, items: [], loading: true, error: "", extra: null });
+
+    const getJson = async (url) => {
+      const response = await fetch(url);
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.error || `No se pudo cargar (${response.status})`);
+      return data;
+    };
+
     try {
-      setSelectedDetails({ invoice: null, items: [], loading: true, error: "", extra: null });
-
       if (record.source_entity === "orders_clientes") {
-        const [orderRes, itemsRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/orders_clientes?order_id=${record.source_id}`),
-          fetch(`${API_BASE_URL}/order_items_clientes?order_id=${record.source_id}`),
+        const [order, items] = await Promise.all([
+          getJson(`${API_BASE_URL}/orders_clientes?order_id=${record.source_id}`),
+          getJson(`${API_BASE_URL}/order_items_clientes?order_id=${record.source_id}`),
         ]);
-
-        const orderData = await orderRes.json();
-        const itemsData = await itemsRes.json();
-
-        const invoiceId = orderData?.invoice_id || record.invoice_id;
-        let invoiceData = null;
-
-        if (invoiceId) {
-          const invoiceRes = await fetch(`${API_BASE_URL}/invoices?invoice_id=${invoiceId}`);
-          invoiceData = await invoiceRes.json();
-        }
+        const invoiceId = order?.invoice_id || record.invoice_id;
+        const invoice = invoiceId
+          ? await getJson(`${API_BASE_URL}/invoices?invoice_id=${invoiceId}`)
+          : null;
 
         setSelectedDetails({
-          invoice: invoiceData || null,
-          items: Array.isArray(itemsData) ? itemsData : [],
+          invoice: invoice && invoice.invoice_id ? invoice : null,
+          items: Array.isArray(items) ? items : [],
           loading: false,
           error: "",
-          extra: orderData || null,
+          extra: order || null,
         });
         return;
       }
 
       if (record.source_entity === "payments_personal") {
-        const payRes = await fetch(`${API_BASE_URL}/payments_personal?payment_id=${record.source_id}`);
-        const payData = await payRes.json();
-        setSelectedDetails({ invoice: null, items: [], loading: false, error: "", extra: payData || null });
+        const payment = await getJson(
+          `${API_BASE_URL}/payments_personal?payment_id=${record.source_id}`
+        );
+        setSelectedDetails({
+          invoice: null,
+          items: [],
+          loading: false,
+          error: "",
+          extra: payment || null,
+        });
         return;
       }
 
       if (record.source_entity === "orders_shop") {
-        const [shopRes, itemsRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/orders_shop?shop_order_id=${record.source_id}`),
-          fetch(`${API_BASE_URL}/shop_order_items?shop_order_id=${record.source_id}`),
+        const [shop, items] = await Promise.all([
+          getJson(`${API_BASE_URL}/orders_shop?shop_order_id=${record.source_id}`),
+          getJson(`${API_BASE_URL}/shop_order_items?shop_order_id=${record.source_id}`),
         ]);
-
-        const shopRaw = await shopRes.json();
-        const itemsData = await itemsRes.json();
-        const shopData = normalizeShopOrder(Array.isArray(shopRaw) ? shopRaw[0] : shopRaw);
-
         setSelectedDetails({
-          invoice: shopData?.invoice || null,
-          items: Array.isArray(itemsData) ? itemsData : [],
+          invoice: null,
+          items: Array.isArray(items) ? items : [],
           loading: false,
           error: "",
-          extra: shopData || null,
+          extra: shop || null,
         });
         return;
       }
 
       if (record.source_entity === "fixed_costs") {
-        const costRes = await fetch(`${API_BASE_URL}/fixed_costs?cost_id=${record.source_id}`);
-        const costData = await costRes.json();
-        setSelectedDetails({ invoice: null, items: [], loading: false, error: "", extra: costData || null });
+        const cost = await getJson(`${API_BASE_URL}/fixed_costs?cost_id=${record.source_id}`);
+        setSelectedDetails({
+          invoice: null,
+          items: [],
+          loading: false,
+          error: "",
+          extra: cost || null,
+        });
         return;
       }
 
-      setSelectedDetails({ invoice: null, items: [], loading: false, error: "Sin detalle", extra: null });
-    } catch (e) {
-      setSelectedDetails({ invoice: null, items: [], loading: false, error: e.message, extra: null });
+      setSelectedDetails({
+        invoice: null,
+        items: [],
+        loading: false,
+        error: "Este registro no tiene detalle disponible.",
+        extra: null,
+      });
+    } catch (err) {
+      setSelectedDetails({
+        invoice: null,
+        items: [],
+        loading: false,
+        error: err.message || "No se pudo cargar el detalle",
+        extra: null,
+      });
     }
   };
 
+  const openDetail = (record) => {
+    setSelectedRecord(record);
+    fetchDetails(record);
+  };
+
   const updateOriginStatus = async (record, newStatus) => {
+    const endpoints = {
+      orders_clientes: { endpoint: "orders_clientes", key: "order_id" },
+      payments_personal: { endpoint: "payments_personal", key: "payment_id" },
+      orders_shop: { endpoint: "orders_shop", key: "shop_order_id" },
+      fixed_costs: { endpoint: "fixed_costs", key: "cost_id" },
+    };
+    const target = endpoints[record.source_entity];
+    if (!target || newStatus === getRecordStatus(record)) return;
+
+    setSavingStatusId(record.source_id);
+    setFeedback(null);
+
     try {
-      setSavingStatusId(record.source_id);
-
-      const endpoint =
-        record.source_entity === "orders_clientes"
-          ? "orders_clientes"
-          : record.source_entity === "payments_personal"
-          ? "payments_personal"
-          : record.source_entity === "orders_shop"
-          ? "orders_shop"
-          : record.source_entity === "fixed_costs"
-          ? "fixed_costs"
-          : null;
-
-      if (!endpoint) return;
-
-      const key =
-        endpoint === "orders_clientes"
-          ? "order_id"
-          : endpoint === "payments_personal"
-          ? "payment_id"
-          : endpoint === "orders_shop"
-          ? "shop_order_id"
-          : "cost_id";
-
       const body = new URLSearchParams();
-      body.append(key, record.source_id);
+      body.append(target.key, record.source_id);
       body.append("payment_status", newStatus);
 
-      const res = await fetch(`${API_BASE_URL}/${endpoint}`, {
+      const response = await fetch(`${API_BASE_URL}/${target.endpoint}`, {
         method: "PUT",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
       });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.error) {
+        throw new Error(data?.error || "No se pudo actualizar el estado");
+      }
 
-      const data = await res.json();
-      if (!res.ok || data.error) throw new Error(data.error || "No se pudo actualizar");
-
-      setRecords((prev) =>
-        prev.map((r) =>
-          r.source_entity === record.source_entity && r.source_id === record.source_id
-            ? {
-                ...r,
-                payment_status: newStatus,
-                status: newStatus,
-                invoice_status: newStatus,
-                paid_date: data?.paid_date || r.paid_date,
-                due_date: data?.next_due_date || r.due_date,
-              }
-            : r
-        )
-      );
-
-      setSelectedRecord((prev) =>
-        prev && prev.source_entity === record.source_entity && prev.source_id === record.source_id
+      const patch = (item) =>
+        item.source_entity === record.source_entity && item.source_id === record.source_id
           ? {
-              ...prev,
+              ...item,
               payment_status: newStatus,
               status: newStatus,
               invoice_status: newStatus,
-              paid_date: data?.paid_date || prev.paid_date,
-              due_date: data?.next_due_date || prev.due_date,
+              paid_date: data?.paid_date || item.paid_date,
+              due_date: data?.next_due_date || item.due_date,
             }
-          : prev
-      );
+          : item;
 
-      if (record.source_entity === "fixed_costs") {
-        await fetchDetails(record);
-      }
-    } catch (e) {
-      alert(e.message);
+      setRecords((previous) => previous.map(patch));
+      setSelectedRecord((previous) => (previous ? patch(previous) : previous));
+      setFeedback({ type: "success", text: `Estado actualizado a ${newStatus}.` });
+    } catch (err) {
+      setFeedback({ type: "error", text: err.message || "Error de red" });
     } finally {
       setSavingStatusId(null);
     }
   };
 
-  useEffect(() => {
-    fetchRate();
-  }, []);
-
-  useEffect(() => {
-    fetchRecords();
-  }, [
-    filters.orderType,
-    filters.recordTypes,
-    filters.currencies,
-    filters.paymentStatuses,
-    filters.searchField,
-    filters.searchValue,
-    filters.dateFrom,
-    filters.dateTo,
-  ]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [filters, rowsPerPage]);
-
-  const totals = useMemo(() => {
-    const validInvoices = records.filter((r) => (r.status || r.invoice_status || "").toLowerCase() === "pagada");
-    const income = validInvoices
-      .filter((r) => r.source_type === "income")
-      .reduce((sum, r) => sum + toBolivares(r.total || r.amount || 0, r.currency || "USD", getRateForRecord(r)), 0);
-
-    const expense = validInvoices
-      .filter((r) => r.source_type === "expense")
-      .reduce((sum, r) => sum + toBolivares(r.total || r.amount || 0, r.currency || "USD", getRateForRecord(r)), 0);
-
-    return { income, expense, net: income - expense };
-  }, [records, bcvRate]);
-
-  const visibleFilterOptions = useMemo(() => {
-    const active = [];
-    if (filters.orderType !== "all") active.push({ key: "orderType", value: filters.orderType, label: filters.orderType });
-    filters.recordTypes.forEach((t) => {
-      const label =
-        t === "orders" ? "Órdenes" : t === "inventory" ? "Inventario" : t === "fixed_costs" ? "Costos fijos" : "Empleados";
-      active.push({ key: "recordTypes", value: t, label });
-    });
-    filters.currencies.forEach((c) => active.push({ key: "currencies", value: c, label: c }));
-    filters.paymentStatuses.forEach((p) => active.push({ key: "paymentStatuses", value: p, label: p }));
-    if (filters.searchField && filters.searchValue) active.push({ key: "search", value: `${filters.searchField}:${filters.searchValue}`, label: `${filters.searchField}: ${filters.searchValue}` });
-    if (filters.dateFrom || filters.dateTo) active.push({ key: "date", value: `${filters.dateFrom || "..."} - ${filters.dateTo || "..."}`, label: `${filters.dateFrom || "..."} - ${filters.dateTo || "..."}` });
-    return active;
-  }, [filters]);
-
-  const toggleCurrency = (currency) => {
-    setFilters((prev) => ({
-      ...prev,
-      currencies: prev.currencies.includes(currency) ? prev.currencies.filter((x) => x !== currency) : [...prev.currencies, currency],
-    }));
-  };
-
-  const togglePaymentStatus = (status) => {
-    setFilters((prev) => ({
-      ...prev,
-      paymentStatuses: prev.paymentStatuses.includes(status) ? prev.paymentStatuses.filter((x) => x !== status) : [...prev.paymentStatuses, status],
-    }));
-  };
-
-  const clearOne = (key, value) => {
-    setFilters((prev) => {
-      if (key === "orderType") return { ...prev, orderType: "all" };
-      if (key === "recordTypes") return { ...prev, recordTypes: prev.recordTypes.filter((x) => x !== value) };
-      if (key === "currencies") return { ...prev, currencies: prev.currencies.filter((x) => x !== value) };
-      if (key === "paymentStatuses") return { ...prev, paymentStatuses: prev.paymentStatuses.filter((x) => x !== value) };
-      if (key === "search") return { ...prev, searchField: "", searchValue: "" };
-      if (key === "date") return { ...prev, dateFrom: "", dateTo: "" };
-      return prev;
-    });
-  };
-
-  const clearAll = () => {
-    setFilters({
-      orderType: "all",
-      recordTypes: [],
-      currencies: [],
-      paymentStatuses: [],
-      searchField: "",
-      searchValue: "",
-      dateFrom: "",
-      dateTo: "",
-    });
-  };
-
   const filteredRecords = useMemo(() => {
-    return records.filter((item) => {
-      const entity = item.source_entity || "";
+    return records.filter((record) => {
+      const entity = record.source_entity || "";
+      const status = getRecordStatus(record);
+      const currency = getCurrency(record);
 
       const matchesOrderType =
         filters.orderType === "all" ||
-        (filters.orderType === "income" && item.source_type === "income") ||
-        (filters.orderType === "expense" && item.source_type === "expense");
+        (filters.orderType === "income" && record.source_type === "income") ||
+        (filters.orderType === "expense" && record.source_type === "expense");
 
       const matchesRecordType =
         filters.recordTypes.length === 0 ||
-        filters.recordTypes.some((type) => {
-          if (type === "empleados") return entity === "payments_personal";
-          if (type === "fixed_costs") return entity === "fixed_costs";
-          if (type === "orders") return entity === "orders_clientes";
-          if (type === "inventory") return entity === "orders_shop";
-          return false;
-        });
+        filters.recordTypes.some(
+          (type) => TYPE_OPTIONS.find((option) => option.key === type)?.entity === entity
+        );
 
       const matchesCurrency =
-        filters.currencies.length === 0 ||
-        filters.currencies.includes((item.currency || "USD").toUpperCase());
+        filters.currencies.length === 0 || filters.currencies.includes(currency);
 
-      const statusValue = (item.payment_status || item.status || item.invoice_status || "").toLowerCase();
-      const matchesPaymentStatus =
-        filters.paymentStatuses.length === 0 || filters.paymentStatuses.includes(statusValue);
+      const matchesStatus =
+        filters.paymentStatuses.length === 0 || filters.paymentStatuses.includes(status);
 
-      const recordDate = (item.record_date || item.issue_date || item.created_at || item.paid_at || item.due_date || "").slice(0, 10);
-      const matchesDateFrom = !filters.dateFrom || recordDate >= filters.dateFrom;
-      const matchesDateTo = !filters.dateTo || recordDate <= filters.dateTo;
+      const recordDate = String(getRecordDate(record)).slice(0, 10);
+      const matchesFrom = !filters.dateFrom || recordDate >= filters.dateFrom;
+      const matchesTo = !filters.dateTo || recordDate <= filters.dateTo;
 
       const fieldValue = (() => {
         if (!filters.searchField) return "";
-        if (filters.searchField === "customer_name") return item.customer_name || item.client_name || item.order_name || "";
-        if (filters.searchField === "customer_cedula") return item.customer_cedula || item.cedula || "";
-        if (filters.searchField === "invoice_number") return item.invoice_number || "";
-        if (filters.searchField === "order_number") return item.order_number || "";
-        if (filters.searchField === "employee_name") return item.employee_name || "";
-        if (filters.searchField === "cost_name") return item.cost_name || "";
+        if (filters.searchField === "customer_name") {
+          return record.customer_name || record.client_name || record.order_name || "";
+        }
+        if (filters.searchField === "customer_cedula") {
+          return record.customer_cedula || record.cedula || "";
+        }
+        if (filters.searchField === "invoice_number") return record.invoice_number || "";
+        if (filters.searchField === "order_number") return record.order_number || "";
+        if (filters.searchField === "employee_name") return record.employee_name || "";
+        if (filters.searchField === "cost_name") return record.cost_name || "";
         return "";
       })();
 
@@ -394,244 +404,478 @@ const Facturas = () => {
         !filters.searchValue ||
         String(fieldValue).toLowerCase().includes(filters.searchValue.toLowerCase());
 
-      return matchesOrderType && matchesRecordType && matchesCurrency && matchesPaymentStatus && matchesDateFrom && matchesDateTo && matchesSearch;
+      return (
+        matchesOrderType &&
+        matchesRecordType &&
+        matchesCurrency &&
+        matchesStatus &&
+        matchesFrom &&
+        matchesTo &&
+        matchesSearch
+      );
     });
   }, [records, filters]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / rowsPerPage));
+  const totals = useMemo(() => {
+    const base = {
+      USD: { income: 0, expense: 0, net: 0 },
+      VES: { income: 0, expense: 0, net: 0 },
+    };
 
-  const paginatedRecords = useMemo(() => {
-    const safePage = Math.min(currentPage, totalPages);
-    const start = (safePage - 1) * rowsPerPage;
-    return filteredRecords.slice(start, start + rowsPerPage);
-  }, [filteredRecords, currentPage, rowsPerPage, totalPages]);
+    filteredRecords.forEach((record) => {
+      if (getRecordStatus(record) !== "pagada") return;
+      const currency = getCurrency(record);
+      const amount = getAmount(record);
+      if (record.source_type === "income") base[currency].income += amount;
+      else if (record.source_type === "expense") base[currency].expense += amount;
+    });
 
-  const getSourceLabel = (item) => {
-    if (item.source_entity === "orders_clientes") return "Orden";
-    if (item.source_entity === "payments_personal") return "Empleado";
-    if (item.source_entity === "orders_shop") return "Inventario";
-    if (item.source_entity === "fixed_costs") return "Costo fijo";
-    return item.source_entity || "N/D";
-  };
+    base.USD.net = base.USD.income - base.USD.expense;
+    base.VES.net = base.VES.income - base.VES.expense;
+    return base;
+  }, [filteredRecords]);
 
-  const getRowColor = (item) => {
-    if (item.source_entity === "orders_clientes") return "border-l-4 border-green-500";
-    if (item.source_entity === "payments_personal") return "border-l-4 border-amber-500";
-    if (item.source_entity === "orders_shop") return "border-l-4 border-purple-500";
-    if (item.source_entity === "fixed_costs") return "border-l-4 border-orange-500";
-    return "";
-  };
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pageStart = (safePage - 1) * pageSize;
+  const paginatedRecords = filteredRecords.slice(pageStart, pageStart + pageSize);
+  const rangeStart = filteredRecords.length === 0 ? 0 : pageStart + 1;
+  const rangeEnd = Math.min(pageStart + pageSize, filteredRecords.length);
 
-  const openDetail = async (item) => {
-    setSelectedRecord(item);
-    await fetchDetails(item);
-  };
-
-  const toggleRecordType = (type) => {
-    setFilters((prev) => ({
-      ...prev,
-      recordTypes: prev.recordTypes.includes(type) ? prev.recordTypes.filter((x) => x !== type) : [...prev.recordTypes, type],
+  const toggleArrayFilter = (key, value) =>
+    setFilters((previous) => ({
+      ...previous,
+      [key]: previous[key].includes(value)
+        ? previous[key].filter((item) => item !== value)
+        : [...previous[key], value],
     }));
-  };
 
-  const getRowClientName = (item) => {
-    if (item.source_entity === "orders_clientes") return item.customer_name || item.client_name || item.order_name || "N/D";
-    if (item.source_entity === "payments_personal") return item.employee_name || "N/D";
-    if (item.source_entity === "orders_shop") return item.user_nombre || item.nombre || item.name || item.supplier_name || "N/D";
-    if (item.source_entity === "fixed_costs") return item.cost_name || "N/D";
-    return item.customer_name || item.employee_name || item.cost_name || "N/D";
-  };
-
-  const getRowCedula = (item) => {
-    if (item.source_entity === "orders_clientes") return item.customer_cedula || item.cedula || "N/D";
-    if (item.source_entity === "payments_personal") return item.employee_cedula || item.cedula || "N/D";
-    return item.customer_cedula || item.employee_cedula || item.cedula || "N/D";
-  };
-
-  const getModalTitle = () => {
-    const e = selectedDetails.extra || {};
-    if (selectedRecord?.source_entity === "orders_shop") {
-      return pick(e.user_nombre, e.nombre, e.name, selectedRecord?.reference, selectedRecord?.order_number);
+  const activeFilters = useMemo(() => {
+    const active = [];
+    if (filters.orderType !== "all") {
+      active.push({
+        key: "orderType",
+        label: filters.orderType === "income" ? "Ingresos" : "Egresos",
+      });
     }
-    return pick(
-      selectedRecord?.reference,
-      selectedRecord?.invoice_number,
-      selectedRecord?.order_number,
-      selectedRecord?.cost_name,
-      e.invoice_number
+    filters.recordTypes.forEach((type) =>
+      active.push({ key: "recordTypes", value: type, label: TYPE_OPTIONS.find((option) => option.key === type)?.label || type })
     );
+    filters.currencies.forEach((currency) =>
+      active.push({ key: "currencies", value: currency, label: currency })
+    );
+    filters.paymentStatuses.forEach((status) =>
+      active.push({ key: "paymentStatuses", value: status, label: status })
+    );
+    if (filters.searchField && filters.searchValue) {
+      active.push({ key: "search", label: `${filters.searchField}: ${filters.searchValue}` });
+    }
+    if (filters.dateFrom || filters.dateTo) {
+      active.push({
+        key: "date",
+        label: `${filters.dateFrom || "…"} → ${filters.dateTo || "…"}`,
+      });
+    }
+    return active;
+  }, [filters]);
+
+  const clearOne = (key, value) => {
+    setFilters((previous) => {
+      if (key === "orderType") return { ...previous, orderType: "all" };
+      if (key === "recordTypes" || key === "currencies" || key === "paymentStatuses") {
+        return { ...previous, [key]: previous[key].filter((item) => item !== value) };
+      }
+      if (key === "search") return { ...previous, searchField: "", searchValue: "" };
+      if (key === "date") return { ...previous, dateFrom: "", dateTo: "" };
+      return previous;
+    });
   };
+
+  const invoice = selectedDetails.invoice;
+  const extra = selectedDetails.extra;
+  const modalCurrency = selectedRecord ? getCurrency(selectedRecord) : "USD";
+  const modalTotal = selectedRecord ? getAmount(selectedRecord) : 0;
+  const rateValue =
+    selectedRecord?.exchange_rate ?? extra?.exchange_rate ?? invoice?.exchange_rate ?? null;
+  const hasRate =
+    rateValue !== null &&
+    rateValue !== undefined &&
+    String(rateValue).trim() !== "" &&
+    Number(rateValue) > 0;
+  const itemsSubtotal = selectedDetails.items.reduce((sum, item) => {
+    const quantity = Number(item.quantity || item.cantidad || 1);
+    const price = Number(item.unit_price || item.precio_unitario || item.price || 0);
+    return sum + Number(item.line_total || quantity * price || 0);
+  }, 0);
+
+  const extraPricing =
+    extra && (extra.delivery_lat || extra.delivery_lng || extra.delivery_fee || extra.distance_km)
+      ? calculateValenciaDelivery(
+          extra.delivery_lat,
+          extra.delivery_lng,
+          modalCurrency,
+          hasRate ? Number(rateValue) : 38.5
+        )
+      : null;
+
+  const deliveryFeeValue =
+    extra?.delivery_fee !== undefined && extra?.delivery_fee !== null && Number(extra.delivery_fee) > 0
+      ? Number(extra.delivery_fee)
+      : extraPricing?.deliveryFee ?? 0;
+
+  const distanceKmValue =
+    extra?.distance_km !== undefined && extra?.distance_km !== null
+      ? extra.distance_km
+      : extraPricing?.distanceKm ?? null;
 
   return (
-    <div className="space-y-8 w-full max-w-full overflow-x-hidden px-2 sm:px-4">
-      <h1 className="text-3xl sm:text-5xl font-black text-white leading-tight break-words">📋 Facturación y Movimientos</h1>
+    <div className="space-y-6">
+      <PageHeader
+        title="Facturas y movimientos"
+        description="Ingresos, egresos y cobros del negocio. Los totales se muestran separados por moneda para no mezclar USD y bolívares."
+        meta="Administración"
+        actions={
+          <>
+            <StatusPill tone="neutral">{filteredRecords.length} registros</StatusPill>
+            <Button type="button" variant="outline" size="sm" onClick={reload} disabled={loading}>
+              <RefreshCw className="size-4" aria-hidden="true" />
+              Actualizar
+            </Button>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
-        <div className="rounded-3xl bg-[var(--body)] p-5 shadow-xl border border-white/10 min-w-0">
-          <p className="text-sm text-gray-300">Ingresos</p>
-          <p className="text-2xl sm:text-3xl font-black text-green-400 truncate">{formatBs(totals.income)}</p>
-        </div>
-        <div className="rounded-3xl bg-[var(--body)] p-5 shadow-xl border border-white/10 min-w-0">
-          <p className="text-sm text-gray-300">Egresos</p>
-          <p className="text-2xl sm:text-3xl font-black text-red-400 truncate">{formatBs(totals.expense)}</p>
-        </div>
-        <div className="rounded-3xl bg-[var(--body)] p-5 shadow-xl border border-white/10 min-w-0">
-          <p className="text-sm text-gray-300">Total neto</p>
-          <p className={`text-2xl sm:text-3xl font-black truncate ${totals.net >= 0 ? "text-green-400" : "text-red-400"}`}>{formatBs(totals.net)}</p>
-        </div>
-      </div>
-
-      <div className="flex justify-between items-center bg-[var(--body)] p-4 rounded-3xl shadow-lg flex-wrap gap-4 min-w-0">
-        <div className="flex flex-wrap gap-3">
-          {[
-            { key: "all", label: "Ambos" },
-            { key: "income", label: "Ingresos" },
-            { key: "expense", label: "Egresos" },
-          ].map((btn) => (
-            <button
-              key={btn.key}
-              onClick={() => setFilters((prev) => ({ ...prev, orderType: btn.key }))}
-              className={`px-4 py-3 rounded-2xl font-bold transition text-sm sm:text-base ${
-                filters.orderType === btn.key ? "bg-red-800 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
-          <button
-            onClick={clearAll}
-            className="px-4 py-3 rounded-2xl font-bold bg-red-100 text-red-700 hover:bg-red-200 transition text-sm sm:text-base"
-          >
-            Limpiar
+      {feedback ? (
+        <div
+          role={feedback.type === "error" ? "alert" : "status"}
+          className={`flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+            feedback.type === "error"
+              ? "border-destructive/25 bg-destructive/[0.05] text-destructive"
+              : "border-success/30 bg-success/10 text-success"
+          }`}
+        >
+          <span className="flex items-start gap-2">
+            {feedback.type === "error" ? (
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            )}
+            {feedback.text}
+          </span>
+          <button type="button" onClick={() => setFeedback(null)} className="text-xs underline underline-offset-4">
+            Cerrar
           </button>
         </div>
-        <div className="flex items-center gap-3 flex-wrap text-white font-semibold pr-4">
-          <span>BCV USD/VES:</span>
-          <span>{bcvRate}</span>
-        </div>
+      ) : null}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {["USD", "VES"].map((currency) => (
+          <div key={currency} className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium text-muted-foreground">
+                Cobrado en {currency === "USD" ? "dólares" : "bolívares"}
+              </p>
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground">
+                {currency}
+              </span>
+            </div>
+            <p
+              className={`mt-2 font-display text-2xl leading-none tabular-nums ${
+                totals[currency].net >= 0 ? "text-foreground" : "text-brand-soft"
+              }`}
+            >
+              {formatMoney(totals[currency].net, currency)}
+            </p>
+            <dl className="mt-3 grid grid-cols-2 gap-2 border-t border-border/60 pt-2 text-xs">
+              <div>
+                <dt className="text-muted-foreground">Ingresos</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {formatMoney(totals[currency].income, currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Egresos</dt>
+                <dd className="mt-0.5 font-medium tabular-nums text-foreground">
+                  {formatMoney(totals[currency].expense, currency)}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              Solo registros pagados dentro de la vista actual.
+            </p>
+          </div>
+        ))}
       </div>
 
-      {visibleFilterOptions.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          {visibleFilterOptions.map((item, idx) => (
-            <span key={idx} className="flex items-center gap-2 bg-red-800/90 shadow-md shadow-black px-4 py-2 rounded-full text-sm font-semibold text-white max-w-full">
-              <span className="truncate">{item.label}</span>
-              <button onClick={() => clearOne(item.key, item.value)} className="text-red-300 font-black hover:text-white">
-                ×
-              </button>
-            </span>
+      <Panel
+        title="Filtros"
+        description="Combiná tipo, moneda, estado y fechas. Los filtros activos aparecen abajo."
+        action={
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setFilters(EMPTY_FILTERS)}
+            disabled={activeFilters.length === 0}
+          >
+            <X className="size-4" aria-hidden="true" />
+            Limpiar
+          </Button>
+        }
+        contentClassName="space-y-4"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <Filter className="size-4 text-muted-foreground" aria-hidden="true" />
+          {[
+            { value: "all", label: "Ambos" },
+            { value: "income", label: "Ingresos" },
+            { value: "expense", label: "Egresos" },
+          ].map((option) => (
+            <FilterChip
+              key={option.value}
+              active={filters.orderType === option.value}
+              onClick={() => setFilters((previous) => ({ ...previous, orderType: option.value }))}
+            >
+              {option.label}
+            </FilterChip>
+          ))}
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+          {TYPE_OPTIONS.map((option) => (
+            <FilterChip
+              key={option.key}
+              active={filters.recordTypes.includes(option.key)}
+              onClick={() => toggleArrayFilter("recordTypes", option.key)}
+            >
+              {option.label}
+            </FilterChip>
+          ))}
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+          {["USD", "VES"].map((currency) => (
+            <FilterChip
+              key={currency}
+              active={filters.currencies.includes(currency)}
+              onClick={() => toggleArrayFilter("currencies", currency)}
+            >
+              {currency}
+            </FilterChip>
+          ))}
+          <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+          {PAYMENT_STATUSES.map((status) => (
+            <FilterChip
+              key={status}
+              active={filters.paymentStatuses.includes(status)}
+              onClick={() => toggleArrayFilter("paymentStatuses", status)}
+            >
+              {status}
+            </FilterChip>
           ))}
         </div>
-      )}
 
-      <div className="bg-[var(--body)] p-5 sm:p-6 rounded-3xl shadow-xl space-y-5 max-w-full overflow-hidden min-w-0">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <select
-            value={filters.searchField}
-            onChange={(e) => setFilters((prev) => ({ ...prev, searchField: e.target.value, searchValue: "" }))}
-            className="px-4 py-3 rounded-2xl border border-gray-300 bg-[var(--body)] text-white w-full min-w-0"
-          >
-            <option value="">Elegir filtro de búsqueda</option>
-            <option value="customer_name">Nombre</option>
-            <option value="customer_cedula">Cédula</option>
-            <option value="invoice_number">Número de factura</option>
-            <option value="order_number">Número de orden</option>
-            <option value="employee_name">Empleado</option>
-            <option value="cost_name">Costo fijo</option>
-          </select>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="factura-search-field">Buscar por</Label>
+            <select
+              id="factura-search-field"
+              value={filters.searchField}
+              onChange={(event) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  searchField: event.target.value,
+                  searchValue: "",
+                }))
+              }
+              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <option value="">Sin filtro de texto</option>
+              <option value="customer_name">Nombre del cliente</option>
+              <option value="customer_cedula">Cédula / RIF</option>
+              <option value="invoice_number">Número de factura</option>
+              <option value="order_number">Número de orden</option>
+              <option value="employee_name">Empleado</option>
+              <option value="cost_name">Costo fijo</option>
+            </select>
+          </div>
 
-          {filters.searchField && (
-            <input
-              type="text"
-              value={filters.searchValue}
-              onChange={(e) => setFilters((prev) => ({ ...prev, searchValue: e.target.value }))}
-              placeholder="Escribe para buscar"
-              className="px-4 py-3 rounded-2xl border border-gray-300 w-full min-w-0 text-gray-900"
+          <div className="space-y-1.5">
+            <Label htmlFor="factura-search-value">Término</Label>
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <Input
+                id="factura-search-value"
+                type="search"
+                value={filters.searchValue}
+                onChange={(event) =>
+                  setFilters((previous) => ({ ...previous, searchValue: event.target.value }))
+                }
+                placeholder={filters.searchField ? "Escribí para buscar" : "Elegí un campo primero"}
+                disabled={!filters.searchField}
+                className="pl-8"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="factura-date-from">Desde</Label>
+            <Input
+              id="factura-date-from"
+              type="date"
+              value={filters.dateFrom}
+              onChange={(event) =>
+                setFilters((previous) => ({ ...previous, dateFrom: event.target.value }))
+              }
             />
-          )}
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:col-span-2">
-            <input type="date" value={filters.dateFrom} onChange={(e) => setFilters((prev) => ({ ...prev, dateFrom: e.target.value }))} className="px-4 py-3 rounded-2xl border border-gray-300 w-full min-w-0 text-gray-900" />
-            <input type="date" value={filters.dateTo} onChange={(e) => setFilters((prev) => ({ ...prev, dateTo: e.target.value }))} className="px-4 py-3 rounded-2xl border border-gray-300 w-full min-w-0 text-gray-900" />
+          <div className="space-y-1.5">
+            <Label htmlFor="factura-date-to">Hasta</Label>
+            <Input
+              id="factura-date-to"
+              type="date"
+              value={filters.dateTo}
+              onChange={(event) =>
+                setFilters((previous) => ({ ...previous, dateTo: event.target.value }))
+              }
+            />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <button onClick={() => toggleCurrency("USD")} className={`px-4 py-2 rounded-xl border text-sm ${filters.currencies.includes("USD") ? "bg-green-700 text-white" : "bg-[var(--body)] text-white"}`}>USD</button>
-          <button onClick={() => toggleCurrency("VES")} className={`px-4 py-2 rounded-xl border text-sm ${filters.currencies.includes("VES") ? "bg-red-800 text-white" : "bg-[var(--body)] text-white"}`}>VES</button>
+        {activeFilters.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeFilters.map((filter) => (
+              <span
+                key={`${filter.key}-${filter.value || filter.label}`}
+                className="flex items-center gap-1 rounded-full border border-brand/25 bg-brand/[0.06] py-0.5 pr-1 pl-2.5 text-xs text-foreground"
+              >
+                {filter.label}
+                <button
+                  type="button"
+                  onClick={() => clearOne(filter.key, filter.value)}
+                  aria-label={`Quitar filtro ${filter.label}`}
+                  className="inline-flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-brand/10 hover:text-brand-soft"
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </Panel>
 
-          <button onClick={() => togglePaymentStatus("pagada")} className={`px-4 py-2 rounded-xl border text-sm ${filters.paymentStatuses.includes("pagada") ? "bg-green-700 text-white" : "bg-[var(--body)] text-white"}`}>Pagada</button>
-          <button onClick={() => togglePaymentStatus("pendiente")} className={`px-4 py-2 rounded-xl border text-sm ${filters.paymentStatuses.includes("pendiente") ? "bg-amber-700 text-white" : "bg-[var(--body)] text-white"}`}>Pendiente</button>
-          <button onClick={() => togglePaymentStatus("anulada")} className={`px-4 py-2 rounded-xl border text-sm ${filters.paymentStatuses.includes("anulada") ? "bg-gray-700 text-white" : "bg-[var(--body)] text-white"}`}>Anulada</button>
-
-          <button onClick={() => toggleRecordType("empleados")} className={`px-4 py-2 rounded-xl border text-sm ${filters.recordTypes.includes("empleados") ? "bg-blue-700 text-white" : "bg-[var(--body)] text-white"}`}>Empleados</button>
-          <button onClick={() => toggleRecordType("fixed_costs")} className={`px-4 py-2 rounded-xl border text-sm ${filters.recordTypes.includes("fixed_costs") ? "bg-orange-700 text-white" : "bg-[var(--body)] text-white"}`}>Costos fijos</button>
-          <button onClick={() => toggleRecordType("orders")} className={`px-4 py-2 rounded-xl border text-sm ${filters.recordTypes.includes("orders") ? "bg-red-700 text-white" : "bg-[var(--body)] text-white"}`}>Órdenes</button>
-          <button onClick={() => toggleRecordType("inventory")} className={`px-4 py-2 rounded-xl border text-sm ${filters.recordTypes.includes("inventory") ? "bg-purple-700 text-white" : "bg-[var(--body)] text-white"}`}>Inventario</button>
-        </div>
-      </div>
-
-      <div className="bg-[var(--body)] rounded-3xl shadow-2xl overflow-hidden max-w-full">
+      <Panel
+        title="Registros"
+        description={
+          loading
+            ? "Cargando movimientos…"
+            : `${rangeStart}–${rangeEnd} de ${filteredRecords.length} registros`
+        }
+        contentClassName="p-0"
+      >
         {loading ? (
-          <div className="p-8 text-center text-white">Cargando registros...</div>
+          <div className="px-5 py-4">
+            <LoadingState label="Cargando facturas y movimientos…" rows={8} />
+          </div>
         ) : error ? (
-          <div className="p-8 text-center text-red-400">{error}</div>
+          <div className="px-5 py-4">
+            <ErrorState message={error} onRetry={reload} />
+          </div>
         ) : filteredRecords.length === 0 ? (
-          <div className="p-8 text-center text-white">No hay registros</div>
+          <EmptyState
+            icon={Receipt}
+            title="No hay registros"
+            description="Probá cambiando los filtros o ampliando el rango de fechas."
+            action={
+              <Button type="button" variant="outline" size="sm" onClick={() => setFilters(EMPTY_FILTERS)}>
+                Limpiar filtros
+              </Button>
+            }
+          />
         ) : (
           <>
-            <div className="overflow-x-auto w-full">
-              <table className="w-full min-w-[800px]">
-                <thead className="bg-[var(--body)] text-white border-b border-white/20 sticky top-0 z-10">
-                  <tr>
-                    <th className="p-4 text-left font-bold">Tipo</th>
-                    <th className="p-4 text-left font-bold">Referencia</th>
-                    <th className="p-4 text-left font-bold">Nombre / CI</th>
-                    <th className="p-4 text-left font-bold">Fecha</th>
-                    <th className="p-4 text-right font-bold">Total</th>
-                    <th className="p-4 text-center font-bold">Estado</th>
-                    <th className="p-4 text-center font-bold">Ver</th>
+            <div className="w-full overflow-x-auto">
+              <table className="w-full min-w-[900px] text-sm">
+                <thead>
+                  <tr className="border-b border-border/70 bg-muted/40 text-left text-xs text-muted-foreground">
+                    <th className="px-4 py-3 font-medium">Tipo</th>
+                    <th className="px-4 py-3 font-medium">Referencia</th>
+                    <th className="px-4 py-3 font-medium">Nombre / CI</th>
+                    <th className="px-4 py-3 font-medium">Fecha</th>
+                    <th className="px-4 py-3 text-right font-medium">Total</th>
+                    <th className="px-4 py-3 font-medium">Estado</th>
+                    <th className="px-4 py-3 text-right font-medium">Detalle</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {paginatedRecords.map((item) => {
-                    const editable = item.source_entity === "orders_clientes" || item.source_entity === "payments_personal";
-                    const rowStatus = item.payment_status || item.status || item.invoice_status || "pendiente";
-                    const amount = item.total || item.amount || 0;
-                    const rate = getRateForRecord(item);
-                    const amountBs = toBolivares(amount, item.currency || "USD", rate);
-
+                <tbody className="divide-y divide-border/60">
+                  {paginatedRecords.map((record) => {
+                    const status = getRecordStatus(record);
+                    const editable = ["orders_clientes", "payments_personal"].includes(
+                      record.source_entity
+                    );
+                    const key = `${record.source_entity}-${record.source_id}`;
                     return (
-                      <tr key={`${item.source_entity}-${item.source_id}`} className={`border-t border-white/10 hover:bg-white/5 transition text-white ${getRowColor(item)}`}>
-                        <td className="p-4 text-sm sm:text-base">{getSourceLabel(item)}</td>
-                        <td className="p-4 font-mono text-sm sm:text-base">{item.reference || item.invoice_number || item.order_number || item.cost_name || "N/D"}</td>
-                        <td className="p-4 text-sm sm:text-base max-w-[200px]">
-                          <div className="font-semibold truncate">{getRowClientName(item)}</div>
-                          <div className="text-xs text-gray-400 truncate">CI/RIF: {getRowCedula(item)}</div>
+                      <tr key={key} className="transition-colors hover:bg-muted/40">
+                        <td className="px-4 py-3">
+                          <StatusPill
+                            tone={record.source_type === "income" ? "brand" : "neutral"}
+                          >
+                            {sourceLabel(record.source_entity)}
+                          </StatusPill>
                         </td>
-                        <td className="p-4 text-sm sm:text-base">{(item.record_date || item.issue_date || item.created_at || item.paid_at || item.due_date || "").slice(0, 10)}</td>
-                        <td className="p-4 text-right font-bold text-sm sm:text-base">
-                          <div>{formatMoney(amount, item.currency || "USD")}</div>
-                          <div className="text-xs text-gray-400 font-normal">{formatBs(amountBs)}</div>
-                        </td>
-                        <td className="p-4 text-center">
-                          {editable ? (
-                            <select value={rowStatus} onChange={(e) => updateOriginStatus(item, e.target.value)} disabled={savingStatusId === item.source_id} className="px-2 py-2 rounded-xl bg-[var(--body)] border border-white/20 text-white text-sm w-full max-w-[130px]">
-                              <option value="pendiente">pendiente</option>
-                              <option value="pagada">pagada</option>
-                              <option value="rechazada">rechazada</option>
-                              <option value="anulada">anulada</option>
-                            </select>
-                          ) : (
-                            <span className="inline-flex px-3 py-2 rounded-full text-xs font-bold bg-white/10">
-                              {item.status || item.invoice_status || item.payment_status || "emitida"}
-                            </span>
+                        <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                          {pick(
+                            record.reference,
+                            record.invoice_number,
+                            record.order_number,
+                            record.cost_name
                           )}
                         </td>
-                        <td className="p-4 text-center">
-                          <button onClick={() => openDetail(item)} className="px-4 py-2 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 text-sm">
+                        <td className="px-4 py-3">
+                          <p className="max-w-[220px] truncate font-medium text-foreground">
+                            {getClientName(record)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">CI/RIF: {getDocument(record)}</p>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-muted-foreground">
+                          {getRecordDate(record) ? formatDate(getRecordDate(record)) : "Sin fecha"}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <p className="font-medium tabular-nums text-foreground">
+                            {formatMoney(getAmount(record), getCurrency(record))}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {record.source_type === "income" ? "Ingreso" : "Egreso"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {editable ? (
+                            <label className="sr-only" htmlFor={`status-${key}`}>
+                              Estado del registro {getClientName(record)}
+                            </label>
+                          ) : null}
+                          {editable ? (
+                            <select
+                              id={`status-${key}`}
+                              value={status}
+                              onChange={(event) => updateOriginStatus(record, event.target.value)}
+                              disabled={savingStatusId === record.source_id}
+                              className="h-8 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60"
+                            >
+                              {PAYMENT_STATUSES.map((option) => (
+                                <option key={option} value={option}>
+                                  {option}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <StatusPill tone={statusTone(status)}>{status}</StatusPill>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Button type="button" variant="outline" size="sm" onClick={() => openDetail(record)}>
                             Ver
-                          </button>
+                          </Button>
                         </td>
                       </tr>
                     );
@@ -640,263 +884,184 @@ const Facturas = () => {
               </table>
             </div>
 
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 border-t border-white/10 text-white">
-              <div className="flex items-center gap-3 flex-wrap">
-                <span className="text-sm text-gray-300">Filas por página:</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={rowsPerPage}
-                  onChange={(e) => {
-                    const value = Math.max(1, Number(e.target.value || 1));
-                    setRowsPerPage(value);
-                    setCurrentPage(1);
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <span>Filas</span>
+                <select
+                  aria-label="Filas por página"
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
                   }}
-                  className="w-20 px-3 py-2 rounded-xl bg-[var(--body)] border border-white/20 text-white"
-                />
-                <span className="text-sm text-gray-400">Total: {filteredRecords.length} registros</span>
+                  className="h-8 rounded-md border border-input bg-transparent px-2 text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                >
+                  {[10, 20, 50, 100].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+                <span>
+                  {rangeStart}–{rangeEnd} de {formatNumber(filteredRecords.length, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+                </span>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <button onClick={() => setCurrentPage(1)} disabled={currentPage === 1} className="px-3 py-2 rounded-xl bg-[var(--body2)] border border-white/10 disabled:opacity-50">Inicio</button>
-                <button onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-3 py-2 rounded-xl bg-[var(--body2)] border border-white/10 disabled:opacity-50">Anterior</button>
-                <span className="px-3 py-2 text-sm">{currentPage} / {totalPages}</span>
-                <button onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-3 py-2 rounded-xl bg-[var(--body2)] border border-white/10 disabled:opacity-50">Siguiente</button>
-                <button onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages} className="px-3 py-2 rounded-xl bg-[var(--body2)] border border-white/10 disabled:opacity-50">Fin</button>
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setPage(1)}
+                  disabled={safePage <= 1}
+                  aria-label="Primera página"
+                >
+                  <ChevronsLeft className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={safePage <= 1}
+                  aria-label="Página anterior"
+                >
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                </Button>
+                <span className="px-2 tabular-nums">
+                  Página {safePage} de {totalPages}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={safePage >= totalPages}
+                  aria-label="Página siguiente"
+                >
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => setPage(totalPages)}
+                  disabled={safePage >= totalPages}
+                  aria-label="Última página"
+                >
+                  <ChevronsRight className="size-4" aria-hidden="true" />
+                </Button>
               </div>
             </div>
           </>
         )}
-      </div>
+      </Panel>
 
-      {/* Modal de Detalle con Información Fiscal y Legal Completa */}
-      {selectedRecord && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-[var(--body)] border border-white/20 rounded-3xl p-4 sm:p-6 w-full max-w-3xl text-white space-y-6 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
-            {/* Cabecera del Modal / Datos del Documento Legal */}
-            <div className="flex justify-between items-start gap-4 border-b border-white/10 pb-4">
-              <div>
-                <span className="text-xs uppercase tracking-widest text-red-400 font-bold block">
-                  {getSourceLabel(selectedRecord)} - Documento Fiscal
-                </span>
-                <h2 className="text-xl sm:text-3xl font-black break-words">
-                  {getModalTitle()}
-                </h2>
-              </div>
-              <button
-                onClick={() => setSelectedRecord(null)}
-                className="text-gray-400 hover:text-white text-3xl font-black p-1 leading-none"
-              >
-                ×
-              </button>
-            </div>
+      <Dialog
+        open={Boolean(selectedRecord)}
+        onOpenChange={(open) => (!open ? setSelectedRecord(null) : null)}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto bg-card font-sans sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+              {selectedRecord ? sourceLabel(selectedRecord.source_entity) : "Detalle"} ·{" "}
+              {selectedRecord
+                ? pick(
+                    selectedRecord.reference,
+                    selectedRecord.invoice_number,
+                    selectedRecord.order_number,
+                    selectedRecord.cost_name
+                  )
+                : ""}
+            </DialogTitle>
+            <DialogDescription className="leading-6">
+              {selectedRecord ? getClientName(selectedRecord) : ""} ·{" "}
+              {selectedRecord ? getRecordStatus(selectedRecord) : ""}
+            </DialogDescription>
+          </DialogHeader>
 
-            {selectedDetails.loading ? (
-              <div className="py-12 text-center text-gray-300 font-semibold">Cargando información fiscal...</div>
-            ) : selectedDetails.error ? (
-              <div className="py-12 text-center text-red-400 font-bold">{selectedDetails.error}</div>
-            ) : (
-              <div className="space-y-6 text-sm">
-                
-                {/* Bloque 1: Identificación Legal y Fiscal del Registro */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 bg-white/5 p-4 rounded-2xl border border-white/10">
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Receptor / Razon Social</span>
-                    <span className="font-bold text-base break-words">
-                      {pick(
-                        selectedRecord.customer_name,
-                        selectedRecord.client_name,
-                        selectedRecord.employee_name,
-                        selectedRecord.user_nombre,
-                        selectedRecord.cost_name,
-                        selectedDetails.extra?.customer_name,
-                        selectedDetails.extra?.user_nombre
-                      )}
-                    </span>
-                  </div>
+          {selectedDetails.loading ? (
+            <LoadingState label="Cargando detalle…" rows={4} />
+          ) : selectedDetails.error ? (
+            <ErrorState message={selectedDetails.error} />
+          ) : selectedRecord ? (
+            <div className="space-y-5">
+              <dl className="grid grid-cols-2 gap-3 rounded-lg bg-muted/50 p-4 sm:grid-cols-3">
+                <DetailItem label="Nombre">{getClientName(selectedRecord)}</DetailItem>
+                <DetailItem label="Documento">{getDocument(selectedRecord)}</DetailItem>
+                <DetailItem label="Fecha">
+                  {getRecordDate(selectedRecord) ? formatDate(getRecordDate(selectedRecord)) : "N/D"}
+                </DetailItem>
+                <DetailItem label="Moneda">{modalCurrency}</DetailItem>
+                {distanceKmValue !== null ? (
+                  <DetailItem label="Distancia Valencia">{distanceKmValue} km</DetailItem>
+                ) : null}
+                {deliveryFeeValue > 0 ? (
+                  <DetailItem label="Delivery">
+                    {formatMoney(deliveryFeeValue, modalCurrency)}
+                  </DetailItem>
+                ) : null}
+                {hasRate ? (
+                  <DetailItem label="Tasa">{formatNumber(rateValue)}</DetailItem>
+                ) : null}
+              </dl>
 
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">RIF / Cédula Identidad</span>
-                    <span className="font-mono font-bold text-base">
-                      {pick(
-                        selectedRecord.customer_cedula,
-                        selectedRecord.employee_cedula,
-                        selectedRecord.cedula,
-                        selectedDetails.extra?.customer_cedula,
-                        selectedDetails.extra?.cedula
-                      )}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Estado de Pago</span>
-                    <span className="inline-block mt-1 px-3 py-1 rounded-full text-xs font-black uppercase bg-white/10 border border-white/20">
-                      {selectedRecord.payment_status || selectedRecord.status || "N/D"}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">N° Factura / Control</span>
-                    <span className="font-mono font-bold">
-                      {pick(selectedRecord.invoice_number, selectedRecord.control_number, selectedRecord.reference)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">N° de Orden</span>
-                    <span className="font-mono">
-                      {pick(selectedRecord.order_number, selectedRecord.shop_order_id)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Tasa de Cambio (BCV)</span>
-                    <span className="font-semibold text-green-400">
-                      Bs. {getRateForRecord(selectedRecord)} / USD
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Fecha Emisión</span>
-                    <span className="font-semibold">
-                      {(selectedRecord.record_date || selectedRecord.issue_date || selectedRecord.created_at || "").slice(0, 10) || "N/D"}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Fecha Vencimiento</span>
-                    <span className="font-semibold">
-                      {(selectedRecord.due_date || selectedRecord.next_due_date || "").slice(0, 10) || "N/D"}
-                    </span>
-                  </div>
-
-                  <div>
-                    <span className="text-gray-400 block text-xs font-semibold uppercase">Método de Pago</span>
-                    <span className="font-semibold capitalize">
-                      {pick(selectedRecord.payment_method, selectedDetails.extra?.payment_method, "N/D")}
-                    </span>
-                  </div>
-
-                  {(selectedRecord.address || selectedDetails.extra?.address) && (
-                    <div className="sm:col-span-2 md:col-span-3">
-                      <span className="text-gray-400 block text-xs font-semibold uppercase">Domicilio Fiscal</span>
-                      <span className="font-medium break-words">
-                        {pick(selectedRecord.address, selectedDetails.extra?.address)}
-                      </span>
-                    </div>
-                  )}
+              {selectedDetails.items.length > 0 ? (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold text-foreground">Ítems</h3>
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
+                    {selectedDetails.items.map((item, idx) => {
+                      const quantity = Number(item.quantity || item.cantidad || 1);
+                      const price = Number(item.unit_price || item.precio_unitario || item.price || 0);
+                      const lineTotal = Number(item.line_total || quantity * price || 0);
+                      return (
+                        <li
+                          key={item.order_item_id || item.id || `${item.product_id}-${idx}`}
+                          className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm"
+                        >
+                          <span className="text-foreground">
+                            {pick(item.product_name, item.nombre, item.item_name)}
+                          </span>
+                          <span className="tabular-nums text-muted-foreground">
+                            {quantity} × {formatMoney(price, modalCurrency)} ={" "}
+                            {formatMoney(lineTotal, modalCurrency)}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
+              ) : null}
 
-                {/* Bloque 2: Tabla de Detalles y Conceptos Facturados */}
-                {selectedDetails.items && selectedDetails.items.length > 0 ? (
-                  <div className="space-y-3">
-                    <h3 className="font-bold text-base text-gray-200">Conceptos / Detalle de Ítems</h3>
-                    <div className="overflow-x-auto border border-white/10 rounded-2xl">
-                      <table className="w-full text-left border-collapse min-w-[500px]">
-                        <thead className="bg-white/10 text-xs font-bold uppercase tracking-wider text-gray-300">
-                          <tr>
-                            <th className="p-3">Descripción</th>
-                            <th className="p-3 text-center">Cant.</th>
-                            <th className="p-3 text-right">P. Unitario</th>
-                            <th className="p-3 text-right">Total</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/10">
-                          {selectedDetails.items.map((item, idx) => {
-                            const qty = Number(item.quantity || item.cantidad || 1);
-                            const price = Number(item.price || item.precio_unitario || item.unit_price || 0);
-                            const itemTotal = qty * price;
-                            return (
-                              <tr key={idx} className="hover:bg-white/5 transition">
-                                <td className="p-3 break-words font-medium">{item.name || item.descripcion || item.product_name || "N/D"}</td>
-                                <td className="p-3 text-center font-mono">{qty}</td>
-                                <td className="p-3 text-right font-mono">{formatMoney(price, selectedRecord.currency || "USD")}</td>
-                                <td className="p-3 text-right font-mono font-bold">{formatMoney(itemTotal, selectedRecord.currency || "USD")}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+              <div className="space-y-1.5 rounded-lg border border-border/70 p-4 text-sm">
+                {itemsSubtotal > 0 ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Subtotal</span>
+                    <span className="tabular-nums">{formatMoney(itemsSubtotal, modalCurrency)}</span>
                   </div>
-                ) : (
-                  <div className="p-4 bg-white/5 rounded-xl border border-white/10 text-gray-400 text-center italic">
-                    Este movimiento no posee ítems individualizados registrados.
+                ) : null}
+                {deliveryFeeValue > 0 ? (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>
+                      Delivery
+                      {distanceKmValue !== null ? ` (${distanceKmValue} km desde centro Valencia)` : ""}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatMoney(deliveryFeeValue, modalCurrency)}
+                    </span>
                   </div>
-                )}
-
-                {/* Bloque 3: Desglose Impositivo Legales y Totales Duales */}
-                {(() => {
-                  const rate = getRateForRecord(selectedRecord);
-                  const currency = selectedRecord.currency || "USD";
-                  const total = Number(selectedRecord.total || selectedRecord.amount || 0);
-                  
-                  // Asumiendo cálculo impositivo legal (IVA 16% Venezuela)
-                  const taxRate = 0.16;
-                  const baseAmount = total / (1 + taxRate);
-                  const taxAmount = total - baseAmount;
-
-                  const totalBs = toBolivares(total, currency, rate);
-                  const baseBs = toBolivares(baseAmount, currency, rate);
-                  const taxBs = toBolivares(taxAmount, currency, rate);
-
-                  return (
-                    <div className="bg-white/5 p-4 rounded-2xl border border-white/10 space-y-3">
-                      <h4 className="font-bold text-xs uppercase tracking-wider text-gray-400 border-b border-white/10 pb-2">
-                        Resumen Fiscal y Totales Duales
-                      </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div className="space-y-1.5 text-xs text-gray-300">
-                          <div className="flex justify-between">
-                            <span>Base Imponible:</span>
-                            <span className="font-mono font-semibold">{formatMoney(baseAmount, currency)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>IVA (16%):</span>
-                            <span className="font-mono font-semibold">{formatMoney(taxAmount, currency)}</span>
-                          </div>
-                          <div className="flex justify-between text-sm font-bold text-white pt-1 border-t border-white/10">
-                            <span>Total ({currency}):</span>
-                            <span className="font-mono">{formatMoney(total, currency)}</span>
-                          </div>
-                        </div>
-
-                        {/* Conversión Legal Obligatoria a Bolívares */}
-                        <div className="space-y-1.5 text-xs text-gray-300 bg-black/20 p-3 rounded-xl border border-white/5">
-                          <div className="flex justify-between">
-                            <span>Base Imponible (VES):</span>
-                            <span className="font-mono font-semibold">{formatBs(baseBs)}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span>IVA 16% (VES):</span>
-                            <span className="font-mono font-semibold">{formatBs(taxBs)}</span>
-                          </div>
-                          <div className="flex justify-between text-sm font-black text-green-400 pt-1 border-t border-white/10">
-                            <span>Total en Bolívares:</span>
-                            <span className="font-mono">{formatBs(totalBs)}</span>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-
+                ) : null}
+                <div className="flex items-baseline justify-between border-t border-border/60 pt-2">
+                  <span className="text-xs text-muted-foreground">Total</span>
+                  <span className="text-lg font-semibold tabular-nums text-foreground">
+                    {formatMoney(modalTotal, modalCurrency)}
+                  </span>
+                </div>
               </div>
-            )}
-
-            {/* Acciones Footer */}
-            <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
-              <button
-                onClick={() => setSelectedRecord(null)}
-                className="px-6 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold transition shadow-lg text-sm"
-              >
-                Cerrar
-              </button>
             </div>
-          </div>
-        </div>
-      )}
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

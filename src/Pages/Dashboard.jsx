@@ -1,47 +1,133 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
-import NavbarDashboard from '../Components/NavbarDashboard';
-import FooterPersonal from '../Components/FooterPersonal';
-import AjustesModal from './Dashboard/AjustesPersonal'; // NUEVO
+import { useEffect, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { CalendarDays, Menu, X } from "lucide-react";
+import NavbarDashboard from "../Components/NavbarDashboard";
+import FooterPersonal from "../Components/FooterPersonal";
+import AjustesModal from "./Dashboard/AjustesPersonal";
+import { useAuth } from "../contexts/AuthContext";
+import { findCurrentItem, getDashboardMenu } from "../config/dashboardMenu";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/Components/ui/breadcrumb";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from "@/Components/ui/sheet";
+import { Button } from "@/Components/ui/button";
+
+const todayLabel = new Intl.DateTimeFormat("es-VE", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+}).format(new Date());
 
 const Dashboard = () => {
+  const { user } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [ajustesModalOpen, setAjustesModalOpen] = useState(false);
 
+  const menu = getDashboardMenu(user?.role ?? user?.rol);
+  const current = findCurrentItem(menu, location.pathname);
+  const currentLabel = current?.label ?? "Panel";
+
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${currentLabel} · Panel | Victus Burguer`;
+    return () => {
+      document.title = previous;
+    };
+  }, [currentLabel]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-gray-50 to-blue-50">
-      <div className="flex flex-1 overflow-hidden">
-        {/* 📱 Toggle Mobile */}
-        <button
-          onClick={() => setMobileOpen(!mobileOpen)}
-          className="lg:hidden fixed top-6 left-6 z-50 p-3 bg-[var(--primario)] text-white rounded-2xl shadow-2xl hover:shadow-3xl transition-all border border-red-500/30"
-        >
-          <svg className={`w-6 h-6 ${mobileOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
+    <div className="dashboard-shell">
+      <a className="skip-link" href="#contenido">
+        Saltar al contenido
+      </a>
 
-        {/* 🧩 NAVBAR FIJO */}
-        <div className="w-auto flex-shrink-0 border-r border-red-500/30 z-49 bg-gradient-to-b from-[var(--primario)] to-[var(--primario)]/90">
-          <NavbarDashboard isMobileOpen={mobileOpen} onToggle={setMobileOpen} ajustesModalOpen={ajustesModalOpen}      // ← AGREGAR
-          setAjustesModalOpen={setAjustesModalOpen}/>
+      <div className="lg:pl-[272px]">
+        <div className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:block lg:w-[272px]">
+          <NavbarDashboard
+            onNavigate={() => setMobileOpen(false)}
+            onOpenAjustes={() => setAjustesModalOpen(true)}
+          />
         </div>
 
-        {/* 📄 CONTENIDO CAMBIANTE */}
-        <main className="flex-1 p-4 pt-8 bg-[var(--body2)] overflow-y-auto lg:ml-0">
-          <Outlet />
-        </main>
+        <div className="flex min-h-dvh flex-col">
+          <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+            <div className="mx-auto flex h-16 w-full max-w-[1440px] items-center gap-3 px-4 sm:px-6 lg:px-8">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="-ml-2 lg:hidden"
+                aria-label="Abrir menú de navegación"
+                onClick={() => setMobileOpen(true)}
+              >
+                <Menu className="size-5" aria-hidden="true" />
+              </Button>
 
-        {/* 🌑 Overlay Mobile */}
-        {mobileOpen && (
-          <div className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-        )}
-        <AjustesModal isOpen={ajustesModalOpen} onClose={() => setAjustesModalOpen(false)} />
+              <Breadcrumb className="min-w-0">
+                <BreadcrumbList className="flex-nowrap">
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    <BreadcrumbLink asChild>
+                      <Link to="/dashboard">Panel</Link>
+                    </BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:block" />
+                  <BreadcrumbItem className="min-w-0">
+                    <BreadcrumbPage className="truncate">{currentLabel}</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+
+              <div className="ml-auto hidden items-center gap-2 rounded-full border border-border/80 bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground md:flex">
+                <CalendarDays className="size-3.5 text-brand-soft" aria-hidden="true" />
+                <span className="first-letter:uppercase">{todayLabel}</span>
+              </div>
+            </div>
+          </header>
+
+          <main id="contenido" className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div className="mx-auto w-full max-w-[1440px]">
+              <Outlet />
+            </div>
+          </main>
+
+          <FooterPersonal />
+        </div>
       </div>
-      
-      {/* 📄 Footer */}
-      <FooterPersonal />
+
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          className="w-[300px] max-w-[85vw] gap-0 border-0 bg-sidebar p-0 text-sidebar-foreground shadow-2xl"
+        >
+          <SheetTitle className="sr-only">Menú del panel</SheetTitle>
+          <SheetDescription className="sr-only">
+            Navegación principal del panel interno de Victus Burguer.
+          </SheetDescription>
+          <SheetClose className="absolute right-3 top-3 z-10 inline-flex size-8 items-center justify-center rounded-md text-sidebar-foreground/70 transition-colors hover:bg-white/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-white/40">
+            <X className="size-4" aria-hidden="true" />
+            <span className="sr-only">Cerrar menú</span>
+          </SheetClose>
+          <NavbarDashboard
+            onNavigate={() => setMobileOpen(false)}
+            onOpenAjustes={() => setAjustesModalOpen(true)}
+          />
+        </SheetContent>
+      </Sheet>
+
+      <AjustesModal isOpen={ajustesModalOpen} onClose={() => setAjustesModalOpen(false)} />
     </div>
   );
 };

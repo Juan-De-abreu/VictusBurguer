@@ -1,128 +1,187 @@
-import { Link, useLocation } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import { NavLink } from "react-router-dom";
+import { LogOut, Settings } from "lucide-react";
+import logo from "../assets/img/LOGOSINFONDO.png";
+import { useAuth } from "../contexts/AuthContext";
+import { getDashboardMenu } from "../config/dashboardMenu";
+import { cn } from "@/lib/utils";
+import { Avatar, AvatarFallback } from "@/Components/ui/avatar";
 
-const NavbarDashboard = ({ isMobileOpen, onToggle, setAjustesModalOpen }) => { // ← RECIBE setAjustesModalOpen
+const initials = (name = "") =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("") || "VB";
+
+const NavItem = ({ item, onNavigate }) => {
+  const Icon = item.icon;
+
+  if (item.disabled) {
+    return (
+      <div
+        aria-disabled="true"
+        className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-sidebar-foreground/45"
+        title={item.description}
+      >
+        <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+        <span className="truncate">{item.label}</span>
+        <span className="ml-auto rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-medium tracking-wide text-sidebar-foreground/55">
+          {item.hint || "Pronto"}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      onClick={onNavigate}
+      title={item.description}
+      className={({ isActive }) =>
+        cn(
+          "group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+          isActive
+            ? "bg-sidebar-accent text-sidebar-accent-foreground before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-soft"
+            : "text-sidebar-foreground/72 hover:bg-white/[0.06] hover:text-sidebar-foreground"
+        )
+      }
+    >
+      <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+      <span className="truncate">{item.label}</span>
+    </NavLink>
+  );
+};
+
+const GroupLabel = ({ children }) => (
+  <p className="px-3 pb-2 pt-5 text-[11px] font-semibold text-sidebar-foreground/45">
+    {children}
+  </p>
+);
+
+const NavbarDashboard = ({ onNavigate, onOpenAjustes }) => {
   const { user, logout } = useAuth();
-  const location = useLocation();
-  const userId = Number(user?.rol || 0);
+  const role = Number(user?.role ?? user?.rol ?? 0);
+  const menu = getDashboardMenu(role);
+  const RoleIcon = menu?.icon;
 
-  // Config menú
-const chefUserId = user?.user_id || user?.id;
-  const menuConfig = {
-    1: { 
-      title: "🚀 Uber", 
-      items: [
-        { path: '/dashboard/pedidos', label: ' Pedidos', icon: '📦' },
-        { path: '/dashboard/pedidos-culminados', label: ' Culminados', icon: '✅' }
-      ]
-    },
-    2: { 
-      title: "👨‍🍳 Chef", 
-      items: [
-        { path: '/dashboard/pedidos-pendientes', label: ' Pendientes', icon: '⏳' },
-        { path: '/dashboard/pedidos-culminados', label: ' Pedidos culminados', icon: '✅' },
-        { path: '/dashboard/inventariochef', label: ' Inventario resumido', icon: '📦' }
-      ]
-    },
-    3: { 
-      title: "💰 Contador", 
-      items: [
-        { path: '/dashboard/facturas', label: ' Facturas', icon: '📋' },
-        { path: '/dashboard/inventario', label: ' Inventario', icon: '📦' },
-        { path: '/dashboard/inventario-critico', label: ' Crítico', icon: '⚠️' },
-        { path: '/dashboard/mas-vendido', label: ' Más Vendido', icon: '⭐' },
-        { path: '/dashboard/menos-vendido', label: ' Menos Vendido', icon: '📉' },
-        { path: '/dashboard/menu-ajustes', label: ' Ajustes Menú', icon: '🍔' }
-      ]
-    },
-    4: { 
-      title: "👑 Admin", 
-      items: [
-        { path: '/dashboard/facturas', label: ' Facturas', icon: '📋' },
-        { path: '/dashboard/cuentas', label: ' Cuentas', icon: '👥' },
-        { path: '/dashboard/mas-vendido', label: ' Más Vendido', icon: '⭐' },
-        { path: '/dashboard/menos-vendido', label: ' Menos Vendido', icon: '📉' },
-        { path: '/dashboard/inventario', label: ' Inventario', icon: '📦' } // ✅ FIX path
-      ]
-    }
-  };
-
-  const config = menuConfig[userId] || menuConfig[4];
-
+  const handleNavigate = () => onNavigate?.();
   const handleLogout = () => {
+    onNavigate?.();
     logout();
   };
 
   return (
-    <div className={`
-      fixed lg:static top-0 left-0 h-full w-60 md:w-70 lg:w-80 2xl:w-96 z-40
-      bg-gradient-to-b from-[var(--primario)] to-[var(--primario)]/90 backdrop-blur-md 
-      shadow-2xl border-r border-red-500/30 flex flex-col
-      transform transition-transform duration-300 lg:translate-x-0
-      ${isMobileOpen ? 'translate-x-0 shadow-3xl' : '-translate-x-full lg:translate-x-0'}
-    `}>
-      
-      {/* 👤 HEADER */}
-      <div className="p-6 border-b border-red-500/30 sticky top-0 bg-[var(--primario)]/95 z-10">
-        <div className="text-center">
-          <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg border-2 border-white/30">
-            <span className="text-2xl">👤</span>
-          </div>
-          <h1 className="text-xl font-black text-white mb-2 drop-shadow-lg">
-            {config.title}
-          </h1>
-          {user?.nombre && <p className="text-white/90 text-base font-semibold">{user.nombre}</p>}
+    <aside className="dashboard-rail flex h-full w-full flex-col bg-sidebar text-sidebar-foreground">
+      <div className="flex items-center gap-3 border-b border-sidebar-border px-5 py-5 pr-12 lg:pr-5">
+        <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.04]">
+          <img
+            src={logo}
+            alt=""
+            className="size-9 object-contain"
+            width="36"
+            height="36"
+          />
         </div>
-
-        {/* 🚪 AJUSTES + LOGOUT */}
-      <div className="grid grid-cols-2 gap-2 pt-4">
-  <button
-    onClick={() => setAjustesModalOpen(true)}
-    className="w-full h-12 flex items-center justify-center bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 text-white font-bold rounded-2xl shadow-xl hover:shadow-2xl transition-colors duration-300"
-  >
-    <span className="hidden sm:inline mr-1">Ajustes</span>
-    <span className="text-xl">⚙️</span>
-  </button>
-
-  <button
-    onClick={handleLogout}
-    className="w-full h-12 flex items-center justify-center bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white font-bold rounded-2xl shadow-xl hover:shadow-2xl transition-colors duration-300 text-sm"
-  >
-    <span className="hidden sm:inline mr-1">Cerrar</span>
-    <span className="hidden sm:inline mr-1">Sesión</span>
-    <span className="text-xl">🚪</span>
-  </button>
-</div>
-
+        <div className="min-w-0">
+          <p className="truncate font-display text-lg leading-none text-sidebar-foreground">
+            Victus
+          </p>
+          <p className="mt-1 text-[11px] text-sidebar-foreground/55">Panel interno</p>
+        </div>
       </div>
 
-      {/* 📋 MENÚ */}
-      <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
-        {config.items.map((item) => {
-          const isActive = location.pathname === item.path;
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              onClick={() => onToggle(false)} // Cierra mobile
-              className={`group flex items-center space-x-4 p-4 rounded-xl text-lg font-semibold transition-all duration-300 transform ${
-                isActive
-                  ? 'bg-red-900/20 text-white shadow-lg shadow-black/30 border-2 border-white/40 scale-[1.02]'
-                  : 'text-white/90 hover:bg-red-900/90 hover:text-white hover:shadow-lg hover:shadow-black/20 hover:border-white/20 border border-white/5 hover:scale-[1.02]'
-              }`}
-            >
-              <span className={`text-xl transition-transform ${isActive ? 'scale-110' : 'group-hover:scale-110'}`}>
-                {item.icon}
+      {menu ? (
+        <>
+          <div className="mx-3 mt-4 rounded-xl border border-sidebar-border bg-white/[0.04] p-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand/15 text-brand-soft">
+                {RoleIcon ? <RoleIcon className="size-4" aria-hidden="true" /> : null}
               </span>
-              <span className="flex-1">{item.label}</span>
-              {isActive && <div className="w-2 h-2 bg-red-400 rounded-full animate-pulse ml-auto" />}
-            </Link>
-          );
-        })}
-      </nav>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold leading-tight text-sidebar-foreground">
+                  {user?.nombre || menu.label}
+                </p>
+                <p className="truncate text-[11px] text-sidebar-foreground/55">
+                  {menu.label} · {menu.description}
+                </p>
+              </div>
+            </div>
+          </div>
 
-      
-    </div>
+          <nav
+            aria-label="Navegación del panel"
+            className="mt-1 flex-1 overflow-y-auto px-3 pb-4"
+          >
+            <GroupLabel>General</GroupLabel>
+            <div className="space-y-1">
+              {menu.items
+                .filter((item) => item.end)
+                .map((item) => (
+                  <NavItem key={item.to} item={item} onNavigate={handleNavigate} />
+                ))}
+            </div>
+
+            <GroupLabel>{menu.section}</GroupLabel>
+            <div className="space-y-1">
+              {menu.items
+                .filter((item) => !item.end)
+                .map((item) => (
+                  <NavItem key={item.to} item={item} onNavigate={handleNavigate} />
+                ))}
+            </div>
+          </nav>
+        </>
+      ) : (
+        <div className="flex-1 px-5 py-6">
+          <p className="text-sm text-sidebar-foreground/70">
+            Tu cuenta no tiene un panel asignado. Cierra sesión y contacta al administrador.
+          </p>
+        </div>
+      )}
+
+      <div className="border-t border-sidebar-border p-3">
+        <div className="flex items-center gap-2.5 rounded-xl px-2 py-2">
+          <Avatar className="size-9 border border-white/15">
+            <AvatarFallback className="bg-white/10 text-[11px] font-semibold text-sidebar-foreground">
+              {initials(user?.nombre)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium leading-tight text-sidebar-foreground">
+              {user?.nombre || "Usuario"}
+            </p>
+            <p className="truncate text-[11px] text-sidebar-foreground/55">
+              {user?.email || menu?.label || "Sin correo"}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenAjustes?.();
+              onNavigate?.();
+            }}
+            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-sidebar-border bg-white/[0.04] px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-white/[0.08]"
+          >
+            <Settings className="size-4" aria-hidden="true" />
+            Mi cuenta
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            aria-label="Cerrar sesión"
+            title="Cerrar sesión"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-sidebar-border text-sidebar-foreground/75 transition-colors hover:bg-white/[0.08] hover:text-sidebar-foreground"
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </aside>
   );
 };
 

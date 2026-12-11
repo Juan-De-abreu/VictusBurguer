@@ -1,278 +1,346 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { CheckCheck, ClipboardList, MapPin, Package, Search } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
 import { useAuth } from "../../contexts/AuthContext";
+import { formatDateTime, formatMoney, formatNumber } from "../../lib/format";
+import PageHeader from "../../Components/dashboard/PageHeader";
+import Panel from "../../Components/dashboard/Panel";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusPill,
+} from "../../Components/dashboard/States";
+import { Button } from "@/Components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/Components/ui/dialog";
+import { Input } from "@/Components/ui/input";
 
-const formatNumber = (value) =>
-  Number(value || 0).toLocaleString("es-VE", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+const FILTERS = [
+  { value: "todos", label: "Todos" },
+  { value: "cocinado", label: "Cocinado" },
+  { value: "entregado", label: "Entregado" },
+];
 
-const formatDateTime = (value) => {
-  if (!value) return "Sin hora";
-  const d = new Date(String(value).replace(" ", "T"));
-  if (Number.isNaN(d.getTime())) return String(value).slice(0, 19);
-  return d.toLocaleString("es-VE", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-};
+const statusTone = (status) => (status === "entregado" ? "success" : "warning");
 
 const PedidosCulminados = () => {
   const { user } = useAuth();
+  const role = Number(user?.role ?? user?.rol ?? 0);
   const chefUserId = Number(user?.user_id || user?.id || 0);
+  const isChef = role === 2;
 
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(isChef);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [filter, setFilter] = useState("todos");
+  const [search, setSearch] = useState("");
 
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [selectedItems, setSelectedItems] = useState([]);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
 
-  const [detailOpen, setDetailOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-
-  const activeOrders = useMemo(() => orders || [], [orders]);
-
-  const fetchOrders = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch(
-        `${API_BASE_URL}/chef_orders?action=completed&chef_user_id=${chefUserId}`
-      );
-      const data = await res.json();
-      setOrders(Array.isArray(data?.data) ? data.data : []);
-    } catch {
-      setOrders([]);
-    } finally {
+  useEffect(() => {
+    if (!isChef) return undefined;
+    if (!chefUserId) {
       setLoading(false);
+      setError("Tu usuario no tiene un identificador válido de cocina.");
+      return undefined;
     }
+
+    const controller = new AbortController();
+
+    const load = async () => {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/chef_orders?action=completed&chef_user_id=${chefUserId}`,
+          { signal: controller.signal }
+        );
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.success) {
+          throw new Error(data?.error || "No se pudieron cargar los pedidos");
+        }
+        setOrders(Array.isArray(data.data) ? data.data : []);
+        setError("");
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setOrders([]);
+        setError(err.message || "Error de red");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+
+    load();
+    return () => controller.abort();
+  }, [isChef, chefUserId, reloadKey]);
+
+  const reload = () => {
+    setLoading(true);
+    setError("");
+    setReloadKey((key) => key + 1);
   };
 
-  const fetchDetail = async (orderId) => {
+  const openDetail = async (order) => {
+    setSelectedOrder({ ...order, order_id: order.order_id });
+    setSelectedItems([]);
+    setDetailError("");
+    setDetailLoading(true);
+
     try {
-      setDetailLoading(true);
-      const res = await fetch(
-        `${API_BASE_URL}/chef_orders?action=detail&order_id=${orderId}`
+      const response = await fetch(
+        `${API_BASE_URL}/chef_orders?action=detail&order_id=${order.order_id}`
       );
-      const data = await res.json();
-      setSelectedOrder(data?.data?.order || null);
-      setSelectedItems(Array.isArray(data?.data?.items) ? data.data.items : []);
-      setDetailOpen(true);
-      setClosing(false);
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || "No se pudo cargar el detalle");
+      }
+      setSelectedOrder(data.data?.order ?? order);
+      setSelectedItems(Array.isArray(data.data?.items) ? data.data.items : []);
+    } catch (err) {
+      setDetailError(err.message || "Error de red");
     } finally {
       setDetailLoading(false);
     }
   };
 
-  useEffect(() => {
-    if (!chefUserId) return;
-    fetchOrders();
-  }, [chefUserId]);
-
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.key === "Escape" && detailOpen) {
-        closeModal();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [detailOpen]);
-
-  const openModal = async (order) => {
-    await fetchDetail(order.order_id);
+  const closeDetail = () => {
+    setSelectedOrder(null);
+    setSelectedItems([]);
+    setDetailError("");
+    setDetailLoading(false);
   };
 
-  const closeModal = () => {
-    setClosing(true);
-    setTimeout(() => {
-      setDetailOpen(false);
-      setClosing(false);
-      setSelectedOrder(null);
-      setSelectedItems([]);
-    }, 180);
-  };
+  const visibleOrders = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return orders.filter((order) => {
+      const matchesFilter = filter === "todos" || order.kitchen_status === filter;
+      const matchesSearch =
+        !term ||
+        String(order.order_number ?? order.order_id ?? "").toLowerCase().includes(term) ||
+        String(order.customer_name ?? "").toLowerCase().includes(term);
+      return matchesFilter && matchesSearch;
+    });
+  }, [orders, filter, search]);
+
+  const totalUnits = visibleOrders.reduce(
+    (sum, order) => sum + Number(order.total_items || 0),
+    0
+  );
+
+  if (!isChef) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Pedidos culminados"
+          description="Historial de pedidos entregados y su detalle."
+          meta="Reparto"
+        />
+        <Panel contentClassName="p-0">
+          <EmptyState
+            icon={MapPin}
+            title="El historial de entregas estará disponible pronto"
+            description="Cuando se active el módulo de reparto, acá vas a ver cada entrega con su dirección y el recorrido realizado."
+            action={
+              <Button asChild variant="outline" size="sm">
+                <Link to="/dashboard">Volver al inicio</Link>
+              </Button>
+            }
+          />
+        </Panel>
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-5 mt-16 xl:mt-0 mx-4 sm:mx-6 text-center">
-      <div className="flex flex-col gap-2">
-        <h2 className="text-2xl sm:text-4xl font-black text-white border-b-1 pb-2 border-red-900 mt-6">
-          Pedidos culminados
-        </h2>
-        <p className="text-sm sm:text-base text-gray-300">
-          {activeOrders.length} órdenes culminadas registradas.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Pedidos culminados"
+        description="Órdenes que ya pasaron por cocina. Consultá qué se preparó, cuándo y en qué cantidad."
+        meta="Cocina"
+        actions={
+          <StatusPill tone={orders.length ? "success" : "neutral"}>
+            {orders.length} órdenes
+          </StatusPill>
+        }
+      />
 
       {loading ? (
-        <div className="p-8 text-center text-white rounded-3xl bg-[var(--body)] border border-white/10">
-          Cargando pedidos culminados...
-        </div>
-      ) : activeOrders.length === 0 ? (
-        <div className="p-8 text-center text-white rounded-3xl bg-[var(--body)] border border-white/10">
-          No hay pedidos culminados
-        </div>
+        <LoadingState label="Cargando pedidos culminados…" rows={6} />
+      ) : error ? (
+        <ErrorState message={error} onRetry={reload} />
+      ) : orders.length === 0 ? (
+        <Panel contentClassName="p-0">
+          <EmptyState
+            icon={CheckCheck}
+            title="Todavía no hay pedidos culminados"
+            description="Cuando marques pedidos como cocinados o entregados, van a aparecer acá."
+          />
+        </Panel>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {activeOrders.map((order) => (
-            <div
-              key={order.order_id}
-              className="rounded-3xl bg-[var(--body)] p-4 sm:p-5 border border-white/10 hover:border-white/30 text-white shadow-md hover:shadow-black transition-all duration-200 text-left"
-            >
-              <div className="flex flex-col gap-4">
-                <button
-                  onClick={() => openModal(order)}
-                  className="text-left flex-1 w-full"
-                >
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <h3 className="font-black text-xl">
-                      Orden #{order.order_id}
-                    </h3>
-                    <span className="inline-flex px-3 py-1 rounded-full text-xs font-bold bg-green-600 text-white">
-                      Culminada
-                    </span>
-                  </div>
-
-                  <p className="text-sm text-gray-300 mt-1">
-                    {order.customer_name || "Cliente"} ·{" "}
-                    {formatDateTime(order.cooked_at)}
-                  </p>
-
-                  <p className="text-sm text-gray-300 mt-2">
-                    {Number(order.items_count || 0)} comidas distintas ·{" "}
-                    {Number(order.total_items || 0)} unidades
-                  </p>
-
-                  
-                  <p className="mt-2 text-xs text-gray-400">
-                    Estado: {order.kitchen_status}
-                  </p>
-                </button>
-
-                <div className="flex justify-end">
+        <Panel
+          title="Historial de cocina"
+          description={search || filter !== "todos" ? `${visibleOrders.length} de ${orders.length} órdenes` : "Ordenadas por la hora de cocinado más reciente."}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  type="search"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Buscar orden o cliente"
+                  className="h-8 w-48 pl-8 text-xs"
+                  aria-label="Buscar pedidos culminados"
+                />
+              </div>
+              <div className="flex rounded-lg border border-border p-0.5" role="group" aria-label="Filtrar por estado">
+                {FILTERS.map((option) => (
                   <button
-                    onClick={() => openModal(order)}
-                    className="px-4 py-3 rounded-2xl bg-green-600 text-white font-bold hover:bg-green-700 transition"
+                    key={option.value}
+                    type="button"
+                    onClick={() => setFilter(option.value)}
+                    aria-pressed={filter === option.value}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      filter === option.value
+                        ? "bg-brand text-white"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`}
                   >
-                    Ver detalle
+                    {option.label}
                   </button>
-                </div>
+                ))}
               </div>
             </div>
-          ))}
-        </div>
-      )}
-
-      {detailOpen && selectedOrder && (
-        <div
-          className={[
-            "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 transition-opacity duration-200",
-            closing ? "opacity-0" : "opacity-100",
-          ].join(" ")}
-          onClick={closeModal}
+          }
+          contentClassName="p-0"
         >
-          <div
-            className={[
-              "w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-3xl bg-[var(--body)] text-white border border-white/10 shadow-2xl transform transition-transform duration-200",
-              closing ? "scale-90" : "scale-100",
-            ].join(" ")}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 p-4 sm:p-6 border-b border-white/10">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-black">
-                  Orden #{selectedOrder.order_id}
-                </h2>
-                <p className="text-sm text-gray-300">
-                  {selectedOrder.customer_name || "Cliente"} ·{" "}
-                  {selectedOrder.kitchen_status}
-                </p>
+          {visibleOrders.length === 0 ? (
+            <EmptyState
+              icon={Search}
+              title="No hay coincidencias"
+              description="Probá con otro número de orden, otro cliente o quitá el filtro de estado."
+            />
+          ) : (
+            <>
+              <ul className="divide-y divide-border/60">
+                {visibleOrders.map((order) => (
+                  <li key={order.order_id}>
+                    <button
+                      type="button"
+                      onClick={() => openDetail(order)}
+                      className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand-soft">
+                        <ClipboardList className="size-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-foreground">
+                          Orden #{order.order_number ?? order.order_id}
+                          {order.customer_name ? ` · ${order.customer_name}` : ""}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {formatDateTime(order.cooked_at || order.assigned_at || order.created_at)} ·{" "}
+                          {Number(order.items_count || 0)} comidas · {Number(order.total_items || 0)} unidades
+                        </span>
+                      </span>
+                      <StatusPill tone={statusTone(order.kitchen_status)} className="shrink-0">
+                        {order.kitchen_status}
+                      </StatusPill>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/30 px-5 py-2.5 text-xs text-muted-foreground">
+                <span>{visibleOrders.length} órdenes visibles</span>
+                <span>{formatNumber(totalUnits, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} unidades en total</span>
               </div>
-
-              <button
-                onClick={closeModal}
-                className="px-4 py-2 rounded-xl bg-red-100 text-red-700 font-bold hover:bg-red-200 transition"
-              >
-                Cerrar
-              </button>
-            </div>
-
-            <div className="p-4 sm:p-6 space-y-6">
-              {detailLoading ? (
-                <div className="text-center py-10 text-white">
-                  Cargando detalle...
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Estado</p>
-                      <p className="font-bold">
-                        {selectedOrder.kitchen_status}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Hora de cocinado</p>
-                      <p className="font-bold">
-                        {formatDateTime(selectedOrder.cooked_at)}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Comidas distintas</p>
-                      <p className="font-bold">
-                        {selectedOrder.items_count || selectedItems.length || 0}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-black/20 p-4">
-                      <p className="text-gray-400">Unidades</p>
-                      <p className="font-bold">
-                        {selectedItems.reduce(
-                          (sum, item) => sum + Number(item.quantity || 0),
-                          0
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl bg-black/20 p-4 sm:p-5">
-                    <h3 className="font-black text-lg mb-4">
-                      Comidas preparadas
-                    </h3>
-
-                    <div className="grid gap-3">
-                      {selectedItems.map((item) => (
-                        <div
-                          key={item.order_item_id}
-                          className="rounded-2xl bg-[var(--body2)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-transform duration-200 hover:scale-[1.01]"
-                        >
-                          <div>
-                            <p className="font-bold text-base sm:text-lg">
-                              {item.product_name}
-                            </p>
-                          </div>
-
-                          <div className="text-left sm:text-right text-sm text-gray-300">
-                            <p>Cantidad: {item.quantity}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+            </>
+          )}
+        </Panel>
       )}
+
+      <Dialog open={Boolean(selectedOrder)} onOpenChange={(open) => (!open ? closeDetail() : null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto bg-card font-sans sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+              Orden #{selectedOrder?.order_number ?? selectedOrder?.order_id}
+            </DialogTitle>
+            <DialogDescription className="leading-6">
+              {selectedOrder?.customer_name || "Cliente"} ·{" "}
+              {selectedOrder?.kitchen_status || "Sin estado"}
+            </DialogDescription>
+          </DialogHeader>
+
+          {detailLoading ? (
+            <LoadingState label="Cargando detalle del pedido…" rows={4} />
+          ) : detailError ? (
+            <ErrorState message={detailError} />
+          ) : (
+            <div className="space-y-4">
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: "Estado", value: selectedOrder?.kitchen_status },
+                  { label: "Cocinado", value: formatDateTime(selectedOrder?.cooked_at) },
+                  { label: "Comidas", value: selectedOrder?.items_count ?? selectedItems.length },
+                  {
+                    label: "Unidades",
+                    value: selectedItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0),
+                  },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-lg bg-muted/50 p-3">
+                    <dt className="text-[11px] text-muted-foreground">{item.label}</dt>
+                    <dd className="mt-1 text-sm font-semibold text-foreground">{item.value ?? "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              {selectedOrder?.total ? (
+                <div className="flex items-baseline justify-between rounded-lg border border-border/70 px-4 py-3">
+                  <span className="text-xs text-muted-foreground">Total del pedido</span>
+                  <span className="text-lg font-semibold tabular-nums text-foreground">
+                    {formatMoney(selectedOrder.total, selectedOrder.currency || "USD")}
+                  </span>
+                </div>
+              ) : null}
+
+              <div>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Package className="size-4 text-brand-soft" aria-hidden="true" />
+                  Comidas preparadas
+                </h3>
+                {selectedItems.length === 0 ? (
+                  <p className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+                    Esta orden no tiene ítems registrados.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
+                    {selectedItems.map((item) => (
+                      <li
+                        key={item.order_item_id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5"
+                      >
+                        <span className="text-sm text-foreground">{item.product_name}</span>
+                        <span className="text-sm tabular-nums text-muted-foreground">
+                          {Number(item.quantity || 0)} × {formatMoney(item.unit_price, selectedOrder?.currency || "USD")}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

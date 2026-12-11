@@ -1,20 +1,234 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-wine: var(--wine);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--legible);
+  --font-display: var(--elegante);
+}
+
 :root {
+  /* Paleta base del sitio público (no tocar) */
   --primario: #181818;
   --segundario: #d7023c;
   --letra: #eeebeb;
   --body: #1a1919;
   --body2: #2a1313;
-}
 
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap');
-
-:root {
+  /* Tipografía */
   --elegante: 'Playfair Display', Georgia, serif;
-  --legible: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --legible: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Tokens del panel (mapeados a la paleta base) */
+  --brand: #d0023a;
+  --brand-foreground: #ffffff;
+  /* Rojo de texto: pasa AA sobre el lienzo claro */
+  --brand-soft: #b30031;
+  /* Tinte vino (hereda --body2 del sitio) */
+  --wine: #2a1313;
+  --success: #0f7a4f;
+  --warning: #92600a;
+  --destructive-soft: #b00020;
+  --scroll-thumb: rgba(24, 24, 24, 0.18);
+  --scroll-thumb-hover: rgba(24, 24, 24, 0.32);
+  --scroll-thumb-rail: rgba(238, 235, 235, 0.22);
+  --scroll-thumb-rail-hover: rgba(238, 235, 235, 0.36);
+  --background: #eeebeb;
+  --foreground: #181818;
+  --card: #fbfaf9;
+  --card-foreground: #181818;
+  --popover: #fbfaf9;
+  --popover-foreground: #181818;
+  --primary: #d0023a;
+  --primary-foreground: #ffffff;
+  --secondary: #e4dedb;
+  --secondary-foreground: #181818;
+  --muted: #e6e0dd;
+  --muted-foreground: #6b5f5c;
+  --accent: #e8e1de;
+  --accent-foreground: #181818;
+  --destructive: #b00020;
+  --destructive-foreground: #ffffff;
+  --border: rgba(24, 24, 24, 0.14);
+  --input: rgba(24, 24, 24, 0.2);
+  --ring: #d0023a;
+  --radius: 0.75rem;
+  --sidebar: #181818;
+  --sidebar-foreground: #eeebeb;
+  --sidebar-accent: rgba(215, 2, 60, 0.14);
+  --sidebar-accent-foreground: #eeebeb;
+  --sidebar-border: rgba(238, 235, 235, 0.12);
 }
-*{
+
+/* ---------------------------------------------------------------
+   Panel interno: "Negro Invictus" (#0b0b0b + #d7023c + #eeebeb).
+   Todo lo que no sean tokens shadcn (tienda pública) no se afecta.
+   --------------------------------------------------------------- */
+.dark {
+  color-scheme: dark;
+
+  --background: #0b0b0b;
+  --foreground: #eeebeb;
+  --card: #151313;
+  --card-foreground: #eeebeb;
+  --popover: #181515;
+  --popover-foreground: #eeebeb;
+  --primary: #d7023c;
+  --primary-foreground: #ffffff;
+  --secondary: #2a1313;
+  --secondary-foreground: #eeebeb;
+  --muted: #1c1919;
+  --muted-foreground: #a29a97;
+  --accent: #262020;
+  --accent-foreground: #eeebeb;
+  --destructive: #c81e2b;
+  --destructive-foreground: #ffffff;
+  /* Rojo de peligro legible sobre negro: 8.7:1 */
+  --destructive-soft: #ff8a8a;
+  --border: rgba(238, 235, 235, 0.12);
+  --input: rgba(238, 235, 235, 0.18);
+  --ring: #ff6f86;
+  --radius: 0.75rem;
+
+  --brand: #d7023c;
+  --brand-foreground: #ffffff;
+  /* Rojo de resalte: 7.4:1 sobre el lienzo, para texto e iconos */
+  --brand-soft: #ff6f86;
+  --wine: #2a1313;
+  --success: #34d399;
+  --warning: #fbbf24;
+
+  --sidebar: #000000;
+  --sidebar-foreground: #eeebeb;
+  --sidebar-accent: #2a1313;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(238, 235, 235, 0.08);
+
+  --scroll-thumb: rgba(215, 2, 60, 0.45);
+  --scroll-thumb-hover: rgba(215, 2, 60, 0.7);
+  --scroll-thumb-rail: rgba(238, 235, 235, 0.22);
+  --scroll-thumb-rail-hover: rgba(238, 235, 235, 0.36);
+}
+
+* {
   font-family: var(--elegante);
+}
+
+/* Superficie del panel: tipografía legible para tablas y formularios */
+.dashboard-shell {
+  /* .App es grid, así que esto es un grid item: sin min-width:0 crecería hasta su
+     ancho mínimo de contenido (p. ej. tablas con min-w-[900px]) y desbordaría. */
+  min-width: 0;
+  min-height: 100dvh;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--legible);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.dashboard-shell ::selection {
+  background: var(--brand);
+  color: #ffffff;
+}
+
+.dashboard-shell :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Scrollbar delgada y neutra dentro del panel */
+.dashboard-shell ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.dashboard-shell ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dashboard-shell ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border: 2px solid var(--background);
+  border-radius: 9999px;
+}
+.dashboard-shell ::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+
+/* En el rail oscuro el scrollbar debe ser claro */
+.dashboard-rail ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb-rail);
+  border-color: var(--sidebar);
+}
+.dashboard-rail ::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-rail-hover);
+}
+
+/*
+ * Los .sr-only (position:absolute) dentro de tablas escapan al recorte del
+ * overflow-x: su containing block es el viewport porque ningún ancestro está
+ * posicionado, así que estiran el scrollWidth del documento. Con position:relative
+ * el contenedor de scroll pasa a ser su containing block y queda recortado.
+ */
+.dashboard-shell .overflow-x-auto,
+.dashboard-shell .overflow-x-scroll,
+.dashboard-shell .overflow-x-hidden,
+.dashboard-shell .overflow-auto,
+.dashboard-shell .overflow-scroll {
+  position: relative;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  transform: translateY(-200%);
+  border-radius: 0.5rem;
+  background: var(--foreground);
+  color: var(--background);
+  padding: 0.625rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: transform 150ms ease;
+}
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 @keyframes saltorebote {
@@ -33,7 +247,7 @@
   20% {
     transform: translateY(-10px);
   }
-   25% {
+  25% {
     transform: translateY(-7.5px);
   }
   30% {
@@ -47,27 +261,17 @@
   }
 }
 
-/* Uso */
 .animate-saltorebote {
   animation: saltorebote 1.5s ease infinite;
 }
 
-
-* ::-webkit-scrollbar {
-  width: 8px;
-
-}
-
-*::-webkit-scrollbar-track {
-  background: #4f0505;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: #111111;
-  border: 1px solid #430202;
-  border-radius: 9999px;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: #000000;
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-shell *,
+  .dashboard-shell *::before,
+  .dashboard-shell *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

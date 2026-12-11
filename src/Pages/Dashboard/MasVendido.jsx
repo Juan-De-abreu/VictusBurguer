@@ -1,18 +1,30 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { PackageSearch } from "lucide-react";
 import { API_BASE_URL } from "../../config/api";
+import { formatNumber } from "../../lib/format";
+import PageHeader from "../../Components/dashboard/PageHeader";
+import Panel from "../../Components/dashboard/Panel";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  StatusPill,
+} from "../../Components/dashboard/States";
 
 const TopProducts = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchTopProducts = async () => {
       try {
-        setLoading(true);
-        setError("");
-
-        const res = await fetch(`${API_BASE_URL}/top_products`);
+        const res = await fetch(`${API_BASE_URL}/top_products`, {
+          signal: controller.signal,
+        });
         const data = await res.json();
 
         if (!res.ok || data.error) {
@@ -20,87 +32,103 @@ const TopProducts = () => {
         }
 
         setProducts(Array.isArray(data.data) ? data.data : []);
-      } catch (e) {
-        setError(e.message);
+        setError("");
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        setError(err.message || "Error de red");
         setProducts([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     };
 
     fetchTopProducts();
-  }, []);
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  const reload = () => {
+    setLoading(true);
+    setReloadKey((key) => key + 1);
+  };
 
   return (
-    <div className="w-full max-w-full p-4 sm:p-6 md:p-8 space-y-6 box-border">
-      <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-white tracking-tight">
-        Productos más vendidos
-      </h1>
+    <div className="space-y-6">
+      <PageHeader
+        title="Productos más vendidos"
+        description="Rotación acumulada por producto. Sirve para decidir qué mantener en el menú y qué promocionar."
+        actions={
+          <StatusPill tone="neutral">{products.length} productos</StatusPill>
+        }
+      />
 
-      <div className="bg-[var(--body)] rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden border border-white/20 w-full">
+      <Panel
+        title="Ranking de ventas"
+        description="Ordenado por unidades vendidas."
+        contentClassName="p-0"
+      >
         {loading ? (
-          <div className="p-8 text-center text-white font-medium">Cargando productos...</div>
-        ) : error ? (
-          <div className="p-8 text-center text-red-400 font-medium">{error}</div>
-        ) : products.length === 0 ? (
-          <div className="p-8 text-center text-white/80 font-medium">
-            No hay ventas registradas
+          <div className="px-5 py-4">
+            <LoadingState label="Cargando productos más vendidos…" rows={6} />
           </div>
+        ) : error ? (
+          <div className="px-5 py-4">
+            <ErrorState message={error} onRetry={reload} />
+          </div>
+        ) : products.length === 0 ? (
+          <EmptyState
+            icon={PackageSearch}
+            title="Todavía no hay ventas registradas"
+            description="Cuando se registren pedidos, acá vas a ver los productos con mejor rotación."
+          />
         ) : (
-          /* Scroll horizontal contenido solo dentro de la tarjeta */
-          <div className="w-full overflow-x-auto custom-scrollbar">
-            <table className="w-full min-w-[700px] text-sm sm:text-base border-collapse">
-              <thead className="bg-white/5 text-white border-b border-white/20">
-                <tr>
-                  <th className="p-3 sm:p-4 text-left font-semibold">#</th>
-                  <th className="p-3 sm:p-4 text-left font-semibold">Producto</th>
-                  <th className="p-3 sm:p-4 text-left font-semibold">Descripción</th>
-                  <th className="p-3 sm:p-4 text-right font-semibold">Precio</th>
-                  <th className="p-3 sm:p-4 text-right font-semibold">Vendidos</th>
-                  <th className="p-3 sm:p-4 text-right font-semibold">Ingresos</th>
+          <div className="w-full overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-border/70 bg-muted/40 text-left">
+                  <th className="w-12 px-4 py-3 font-medium text-muted-foreground">#</th>
+                  <th className="px-4 py-3 font-medium text-muted-foreground">Producto</th>
+                  <th className="px-4 py-3 font-medium text-muted-foreground">Descripción</th>
+                  <th className="px-4 py-3 text-right font-medium text-muted-foreground">Precio</th>
+                  <th className="px-4 py-3 text-right font-medium text-muted-foreground">Vendidos</th>
+                  <th className="px-4 py-3 text-right font-medium text-muted-foreground">Ingresos</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
-                {products.map((item, index) => (
-                  <tr 
-                    key={item.product_id || index} 
-                    className="text-white hover:bg-red-500/10 transition-colors"
-                  >
-                    <td className="p-3 sm:p-4 font-mono text-white/70">{index + 1}</td>
-                    <td className="p-3 sm:p-4 font-semibold whitespace-nowrap">
-                      {item.nombre || "N/D"}
-                    </td>
-                    <td className="p-3 sm:p-4 max-w-xs truncate" title={item.descripcion}>
-                      {item.descripcion || "N/D"}
-                    </td>
-                    <td className="p-3 sm:p-4 text-right whitespace-nowrap font-mono">
-                      {Number(item.precio || 0).toLocaleString("es-VE", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}$
-                    </td>
-                    <td className="p-3 sm:p-4 text-right font-bold whitespace-nowrap font-mono">
-                      <span className={`px-3 py-1 rounded-full text-xs sm:text-sm font-black ${
-                        Number(item.total_sold || 0) === 0 
-                          ? 'bg-red-500/20 text-red-400 border border-red-500/40' 
-                          : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                      }`}>
-                        {Number(item.total_sold || 0).toLocaleString("es-VE")} ud.
-                      </span>
-                    </td>
-                    <td className="p-3 sm:p-4 text-right font-bold whitespace-nowrap font-mono text-emerald-400">
-                      {Number(item.total_revenue || 0).toLocaleString("es-VE", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-border/70">
+                {products.map((item, index) => {
+                  const sold = Number(item.total_sold || 0);
+                  return (
+                    <tr key={item.product_id || index} className="transition-colors hover:bg-muted/40">
+                      <td className="px-4 py-3 tabular-nums text-muted-foreground">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {item.nombre || "Sin nombre"}
+                      </td>
+                      <td
+                        className="max-w-[280px] truncate px-4 py-3 text-muted-foreground"
+                        title={item.descripcion}
+                      >
+                        {item.descripcion || "Sin descripción"}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-foreground">
+                        ${formatNumber(item.precio)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <StatusPill tone={sold === 0 ? "neutral" : "brand"}>
+                          {sold} ud.
+                        </StatusPill>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums text-foreground">
+                        {formatNumber(item.total_revenue)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </Panel>
     </div>
   );
 };

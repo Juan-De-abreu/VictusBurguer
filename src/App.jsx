@@ -26,9 +26,14 @@ import AjustesPersonal from "./Pages/Dashboard/AjustesPersonal";
 import Favorites from "./Pages/Favorites";
 import InventarioResumido from "./Pages/Dashboard/Inventarioresumido";
 import Critico from "./Pages/Dashboard/Critico";
-import PedidosCulminados from "./Pages/Dashboard/Pedidosculminados";
+import PedidosCulminados from "./Pages/Dashboard/PedidosCulminados";
 import PedidosPendientes from "./Pages/Dashboard/PedidosPendientes";
 import MenuAjustes from "./Pages/Dashboard/MenuAjustes";
+import Inicio from "./Pages/Dashboard/Inicio";
+import PedidosPorEntregar from "./Pages/Dashboard/PedidosPorEntregar";
+import PedidoAsignadoUber from "./Pages/Dashboard/PedidoAsignadoUber";
+import VehiculosAjustes from "./Pages/Dashboard/VehiculosAjustes";
+import PedidosCulminadosUber from "./Pages/Dashboard/PedidosCulminadosUber";
 
 
 // Layouts
@@ -85,9 +90,15 @@ function App() {
                 <Route path="facturas" element={<RoleProtectedRoute allowedRoles={[4,3]}><Facturas /></RoleProtectedRoute>} />
                 <Route path="mas-vendido" element={<RoleProtectedRoute allowedRoles={[3,4]}><MasVendido /></RoleProtectedRoute>} />
                 <Route path="menos-vendido" element={<RoleProtectedRoute allowedRoles={[3,4]}><MenosVendido /></RoleProtectedRoute>} />
-                
+{/* uber SOLO (ID 1)*/}
+                <Route path="pedidos-por-entregar" element={<RoleProtectedRoute allowedRoles={[1]}> <PedidosPorEntregar/> </RoleProtectedRoute>} />                
+                <Route path="pedido-asignado" element={<RoleProtectedRoute allowedRoles={[1]}> <PedidoAsignadoUber/> </RoleProtectedRoute>} />                
+                <Route path="Vehiculos" element={<RoleProtectedRoute allowedRoles={[1]}> <VehiculosAjustes/> </RoleProtectedRoute>} />                
+                <Route path="Pedidos-culminados-uber" element={<RoleProtectedRoute allowedRoles={[1]}> <PedidosCulminadosUber/> </RoleProtectedRoute>} />                
+
                 {/* DEFAULT */}
-                <Route index element={<div className="flex items-center justify-center min-h-screen p-8"><h1 className="text-5xl font-black text-center text-white">Selecciona del menú <br /><span className="text-sm lg:hidden text-center">NOTA:algunas opciones son muy extensas para celulares</span></h1></div>} />
+                <Route index element={<Inicio />} />
+                <Route path="*" element={<Navigate to="/dashboard" replace />} />
               </Route>
               
               <Route path="*" element={<Navigate to="/" replace />} />
