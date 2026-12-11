@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/database.php';
@@ -61,34 +62,34 @@ try {
     switch ($method) {
         case 'GET':
             if ($action === 'active_delivery') {
-    try {
-        $driverUserId = isset($_GET['driver_user_id'])
-            ? (int)$_GET['driver_user_id']
-            : (int)($_SESSION['user']['user_id'] ?? $_SESSION['user']['id'] ?? 0);
+                try {
+                    $driverUserId = isset($_GET['driver_user_id'])
+                        ? (int)$_GET['driver_user_id']
+                        : (int)($_SESSION['user']['user_id'] ?? $_SESSION['user']['id'] ?? 0);
 
-        if ($driverUserId <= 0) {
-            http_response_code(400);
-            echo json_encode([
-                'success' => false,
-                'data' => null,
-                'items' => [],
-                'error' => 'driver_user_id inválido',
-            ], JSON_UNESCAPED_UNICODE);
-            exit;
-        }
+                    if ($driverUserId <= 0) {
+                        http_response_code(400);
+                        echo json_encode([
+                            'success' => false,
+                            'data' => null,
+                            'items' => [],
+                            'error' => 'driver_user_id inválido',
+                        ], JSON_UNESCAPED_UNICODE);
+                        exit;
+                    }
 
-        // 1. Perfil del repartidor (por user_id)
-        $stmtDriver = $pdo->prepare("
+                    // 1. Perfil del repartidor (por user_id)
+                    $stmtDriver = $pdo->prepare("
             SELECT driver_id, user_id, nombre, foto_url, vehiculo, estado, activo
             FROM drivers
             WHERE user_id = :user_id
             LIMIT 1
         ");
-        $stmtDriver->execute([':user_id' => $driverUserId]);
-        $driver = $stmtDriver->fetch(PDO::FETCH_ASSOC) ?: null;
+                    $stmtDriver->execute([':user_id' => $driverUserId]);
+                    $driver = $stmtDriver->fetch(PDO::FETCH_ASSOC) ?: null;
 
-        // 2. Pedido activo asignado en orders_clientes
-        $stmtOrder = $pdo->prepare("
+                    // 2. Pedido activo asignado en orders_clientes
+                    $stmtOrder = $pdo->prepare("
             SELECT
                 o.*,
                 u.nombre AS customer_name,
@@ -101,13 +102,13 @@ try {
             ORDER BY COALESCE(o.driver_assigned_at, o.created_at) DESC
             LIMIT 1
         ");
-        $stmtOrder->execute([':driver_user_id' => $driverUserId]);
-        $activeOrder = $stmtOrder->fetch(PDO::FETCH_ASSOC) ?: null;
+                    $stmtOrder->execute([':driver_user_id' => $driverUserId]);
+                    $activeOrder = $stmtOrder->fetch(PDO::FETCH_ASSOC) ?: null;
 
-        // 3. Ítems del pedido activo
-        $items = [];
-        if ($activeOrder && !empty($activeOrder['order_id'])) {
-            $stmtItems = $pdo->prepare("
+                    // 3. Ítems del pedido activo
+                    $items = [];
+                    if ($activeOrder && !empty($activeOrder['order_id'])) {
+                        $stmtItems = $pdo->prepare("
                 SELECT
                     order_item_id,
                     order_id,
@@ -120,31 +121,31 @@ try {
                 WHERE order_id = :order_id
                 ORDER BY order_item_id ASC
             ");
-            $stmtItems->execute([':order_id' => (int)$activeOrder['order_id']]);
-            $items = $stmtItems->fetchAll(PDO::FETCH_ASSOC);
-        }
+                        $stmtItems->execute([':order_id' => (int)$activeOrder['order_id']]);
+                        $items = $stmtItems->fetchAll(PDO::FETCH_ASSOC);
+                    }
 
-        http_response_code(200);
-        echo json_encode([
-            'success' => true,
-            'data' => $activeOrder,
-            'items' => $items,
-            'driver' => $driver,
-            'error' => null,
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
-    } catch (Throwable $e) {
-        error_log('Error en drivers.php active_delivery: ' . $e->getMessage());
-        http_response_code(500);
-        echo json_encode([
-            'success' => false,
-            'data' => null,
-            'items' => [],
-            'error' => $e->getMessage(),
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
-}
+                    http_response_code(200);
+                    echo json_encode([
+                        'success' => true,
+                        'data' => $activeOrder,
+                        'items' => $items,
+                        'driver' => $driver,
+                        'error' => null,
+                    ], JSON_UNESCAPED_UNICODE);
+                    exit;
+                } catch (Throwable $e) {
+                    error_log('Error en drivers.php active_delivery: ' . $e->getMessage());
+                    http_response_code(500);
+                    echo json_encode([
+                        'success' => false,
+                        'data' => null,
+                        'items' => [],
+                        'error' => $e->getMessage(),
+                    ], JSON_UNESCAPED_UNICODE);
+                    exit;
+                }
+            }
 
             if ($action === 'vehicles') {
                 $driverUserId = isset($_GET['driver_user_id']) ? (int)$_GET['driver_user_id'] : 0;
@@ -460,7 +461,9 @@ try {
             if ($order['payment_status'] !== 'pagada') {
                 throw new RuntimeException('Solo se pueden asignar órdenes pagadas');
             }
-
+            if ($order['kitchen_status'] !== 'cocinado') {
+                throw new RuntimeException('Solo se pueden asignar órdenes terminadas');
+            }
             if ($nextStatus === 'entregado') {
                 if ((int)$order['driver_user_id'] !== $driverUserId) {
                     throw new RuntimeException('Esta orden pertenece a otro repartidor');
