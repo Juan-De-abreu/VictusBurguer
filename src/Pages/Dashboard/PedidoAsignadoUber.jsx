@@ -25,10 +25,60 @@ import {
 } from "../../Components/dashboard/States";
 import { Button } from "@/Components/ui/button";
 
+const FALLBACK_RATE = 900;
+
+const fetchBcvRate = async () => {
+  const res = await fetch(`${API_BASE_URL}/bcv_rate`, { credentials: "include" });
+  if (!res.ok) throw new Error(`BCV API HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data.success) throw new Error(data.error || "No se pudo obtener la tasa");
+  return data.rate;
+};
+
 const kitchenTone = (status) => {
   if (status === "cocinado") return "success";
   if (status === "en_cocina") return "warning";
   return "neutral";
+};
+
+const normalizeCurrency = (rawCurrency) => {
+  const val = String(rawCurrency || "USD").trim().toUpperCase();
+  if (["VES", "BS", "BS.", "VEF", "BOLIVAR", "BOLIVARES", "BOLÍVAR", "BOLÍVARES"].includes(val)) {
+    return "VES";
+  }
+  return "USD";
+};
+
+const resolveRate = (order, bcvRate = null) => {
+  const raw =
+    order?.exchange_rate ??
+    order?.tasa_cambio ??
+    order?.tasa ??
+    order?.rate ??
+    null;
+  if (raw !== null && raw !== undefined && String(raw).trim() !== "") {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return bcvRate ?? FALLBACK_RATE;
+};
+
+const computeAmountInCurrency = (order, rawAmount, targetCurrency, bcvRate = null) => {
+  const baseCurrency = normalizeCurrency(
+    order?.currency ?? order?.moneda ?? order?.payment_currency ?? "USD"
+  );
+  const desired = normalizeCurrency(targetCurrency);
+  const rate = resolveRate(order, bcvRate);
+  const amount = Number(rawAmount || 0);
+
+  if (amount <= 0) return 0;
+  if (baseCurrency === "USD" && desired === "VES") {
+    return Number((amount * rate).toFixed(2));
+  }
+  if (baseCurrency === "VES" && desired === "USD") {
+    return Number((amount / rate).toFixed(2));
+  }
+  return Number(amount.toFixed(2));
 };
 
 const PedidoAsignado = () => {
@@ -38,6 +88,7 @@ const PedidoAsignado = () => {
   const driverUserId = Number(user?.user_id || user?.id || 0);
   const isDriver = role === 1;
 
+  const [bcvRate, setBcvRate] = useState(null);
   const [activeOrder, setActiveOrder] = useState(null);
   const [items, setItems] = useState([]);
   const [checkedItemIds, setCheckedItemIds] = useState({});
@@ -48,6 +99,12 @@ const PedidoAsignado = () => {
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetchBcvRate()
+      .then((rate) => setBcvRate(rate))
+      .catch(() => setBcvRate(null));
+  }, []);
 
   useEffect(() => {
     if (!isDriver || !activeOrder) return undefined;
@@ -88,9 +145,13 @@ const PedidoAsignado = () => {
         const [deliveryRes, driverRes] = await Promise.all([
           fetch(
             `${API_BASE_URL}/drivers?action=active_delivery&driver_user_id=${driverUserId}`,
-            { signal: controller.signal }
+            {
+              credentials: "include",
+              signal: controller.signal,
+            }
           ),
           fetch(`${API_BASE_URL}/drivers?driver_user_id=${driverUserId}`, {
+            credentials: "include",
             signal: controller.signal,
           }),
         ]);
@@ -109,7 +170,11 @@ const PedidoAsignado = () => {
         const current = deliveryData?.data || null;
         setActiveOrder(current);
 
-        const orderItems = Array.isArray(deliveryData?.items) ? deliveryData.items : [];
+        const orderItems = Array.isArray(deliveryData?.items)
+          ? deliveryData.items
+          : Array.isArray(current?.items)
+            ? current.items
+            : [];
         setItems(orderItems);
         setCheckedItemIds({});
         setError("");
@@ -147,6 +212,7 @@ const PedidoAsignado = () => {
     try {
       const response = await fetch(`${API_BASE_URL}/drivers`, {
         method: "PUT",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           order_id: activeOrder.order_id,
@@ -208,13 +274,35 @@ const PedidoAsignado = () => {
     ? `https://maps.google.com/maps?q=${destLat},${destLng}&z=15&output=embed`
     : null;
 
-  const pricing = activeOrder
-    ? calculateValenciaDelivery(
-        destLat,
-        destLng,
-        activeOrder.currency || "USD"
+  const orderCurrency = activeOrder
+    ? normalizeCurrency(
+        activeOrder.currency ?? activeOrder.moneda ?? activeOrder.payment_currency ?? "USD"
       )
+    : "USD";
+  const rate = resolveRate(activeOrder, bcvRate);
+
+  const pricingBase = activeOrder
+    ? calculateValenciaDelivery(destLat, destLng, orderCurrency, rate)
     : null;
+  const pricingBs = activeOrder
+    ? calculateValenciaDelivery(destLat, destLng, "VES", rate)
+    : null;
+
+  const rawDeliveryFee =
+    activeOrder?.delivery_fee !== undefined &&
+    activeOrder?.delivery_fee !== null &&
+    Number(activeOrder.delivery_fee) > 0
+      ? Number(activeOrder.delivery_fee)
+      : Number(pricingBase?.deliveryFee ?? 0);
+
+  const deliveryFeeBs =
+    activeOrder?.delivery_fee !== undefined &&
+    activeOrder?.delivery_fee !== null &&
+    Number(activeOrder.delivery_fee) > 0
+      ? computeAmountInCurrency(activeOrder, activeOrder.delivery_fee, "VES", bcvRate)
+      : Number(pricingBs?.deliveryFee ?? 0);
+
+  const totalBs = computeAmountInCurrency(activeOrder, activeOrder?.total, "VES", bcvRate);
 
   const totalUnits = items.reduce(
     (sum, item) => sum + Number(item.quantity || 0),
@@ -414,24 +502,27 @@ const PedidoAsignado = () => {
                 <div className="rounded-lg bg-muted/50 p-3">
                   <dt className="text-[11px] text-muted-foreground">Distancia desde centro Valencia</dt>
                   <dd className="mt-1 text-sm font-semibold text-foreground">
-                    {activeOrder.distance_km ?? pricing?.distanceKm
-                      ? `${activeOrder.distance_km ?? pricing?.distanceKm} km`
+                    {activeOrder.distance_km ?? pricingBase?.distanceKm
+                      ? `${activeOrder.distance_km ?? pricingBase?.distanceKm} km`
                       : "—"}
                   </dd>
                 </div>
                 <div className="rounded-lg bg-muted/50 p-3">
                   <dt className="text-[11px] text-muted-foreground">Tarifa de delivery</dt>
                   <dd className="mt-1 text-sm font-semibold text-foreground">
-                    {formatMoney(
-                      activeOrder.delivery_fee ?? pricing?.deliveryFee ?? 0,
-                      activeOrder.currency || "USD"
-                    )}
+                    {formatMoney(rawDeliveryFee, orderCurrency)}
+                  </dd>
+                  <dd className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                    {formatMoney(deliveryFeeBs, "VES")}
                   </dd>
                 </div>
                 <div className="rounded-lg bg-muted/50 p-3">
                   <dt className="text-[11px] text-muted-foreground">Total cobrado</dt>
                   <dd className="mt-1 text-lg font-semibold tabular-nums text-foreground">
-                    {formatMoney(activeOrder.total, activeOrder.currency || "USD")}
+                    {formatMoney(activeOrder.total, orderCurrency)}
+                  </dd>
+                  <dd className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                    {formatMoney(totalBs, "VES")}
                   </dd>
                 </div>
                 <div className="rounded-lg bg-muted/50 p-3">
@@ -459,4 +550,4 @@ const PedidoAsignado = () => {
   );
 };
 
-export default PedidoAsignado;
+export default PedidoAsignado;   

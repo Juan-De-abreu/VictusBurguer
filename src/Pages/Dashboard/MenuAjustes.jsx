@@ -81,6 +81,17 @@ const normalizeList = (payload) => {
   return [];
 };
 
+const resolveImageUrl = (imageUrl) => {
+  if (!imageUrl) return "";
+  const clean = String(imageUrl).trim();
+  if (!clean) return "";
+  if (clean.startsWith("http://") || clean.startsWith("https://")) {
+    return clean;
+  }
+  const normalizedPath = clean.startsWith("/") ? clean : `/${clean}`;
+  return `${IMAGE_BASE_URL}${normalizedPath}`;
+};
+
 const productCategoryName = (product, categories) =>
   product.nombre_categoria ||
   categories.find((category) => Number(category.category_id) === Number(product.category_id))
@@ -145,12 +156,21 @@ const MenuAjustes = () => {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
+  const revokePreviewIfBlob = (previewUrl) => {
+    if (previewUrl && previewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(previewUrl);
+    }
+  };
+
   const fetchAll = useCallback(async (signal) => {
     const failures = [];
 
     const request = async (path, label) => {
       try {
-        const response = await fetch(`${API_BASE_URL}${path}`, { signal });
+        const response = await fetch(`${API_BASE_URL}${path}`, {
+          credentials: "include",
+          signal,
+        });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data?.success) {
           failures.push(label);
@@ -209,7 +229,8 @@ const MenuAjustes = () => {
   const fetchProductIngredients = async (productId) => {
     try {
       const response = await fetch(
-        `${API_BASE_URL}/products?action=get_ingredients&product_id=${productId}`
+        `${API_BASE_URL}/products?action=get_ingredients&product_id=${encodeURIComponent(productId)}`,
+        { credentials: "include" }
       );
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) {
@@ -223,6 +244,7 @@ const MenuAjustes = () => {
   };
 
   const openProductDialog = async (product = null) => {
+    revokePreviewIfBlob(formData.imagePreview);
     setFormError("");
     setIngredientError("");
     setNewIngredient(EMPTY_NEW_INGREDIENT);
@@ -250,7 +272,7 @@ const MenuAjustes = () => {
       descuento: String(product.descuento ?? 0),
       is_trending: Boolean(Number(product.is_trending)),
       image: null,
-      imagePreview: product.image_url ? `${IMAGE_BASE_URL}${product.image_url}` : "",
+      imagePreview: resolveImageUrl(product.image_url),
       imageToRemove: false,
       ingredients: [],
     });
@@ -264,9 +286,9 @@ const MenuAjustes = () => {
             ...previous,
             ingredients: existingIngredients.map((ingredient) => ({
               item_id: Number(ingredient.item_id),
-              ingredient_name: ingredient.nombre,
+              ingredient_name: ingredient.nombre || `Insumo #${ingredient.item_id}`,
               quantity_required: Number(ingredient.quantity_required),
-              unit: ingredient.unit,
+              unit: ingredient.unit || "unid",
             })),
           }
         : previous
@@ -274,6 +296,7 @@ const MenuAjustes = () => {
   };
 
   const closeProductDialog = () => {
+    revokePreviewIfBlob(formData.imagePreview);
     setProductDialogOpen(false);
     setFormError("");
     setIngredientError("");
@@ -315,6 +338,7 @@ const MenuAjustes = () => {
       return;
     }
 
+    revokePreviewIfBlob(formData.imagePreview);
     setFormError("");
     setFormData((previous) => ({
       ...previous,
@@ -325,6 +349,7 @@ const MenuAjustes = () => {
   };
 
   const handleRemoveImage = () => {
+    revokePreviewIfBlob(formData.imagePreview);
     setFormData((previous) => ({
       ...previous,
       image: null,
@@ -413,6 +438,7 @@ const MenuAjustes = () => {
     try {
       const response = await fetch(`${API_BASE_URL}/inventory?action=create`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nombre: ingredientName,
@@ -427,6 +453,7 @@ const MenuAjustes = () => {
       }
 
       const createdId = result?.data?.item_id;
+      const chosenUnit = newIngredientData.unit || "kg";
       setNewIngredientData(EMPTY_NEW_INGREDIENT_DATA);
       setShowNewIngredientForm(false);
       setFeedback({ type: "success", text: `Insumo “${ingredientName}” creado en el inventario.` });
@@ -434,7 +461,7 @@ const MenuAjustes = () => {
       setNewIngredient({
         item_id: createdId ? String(createdId) : "",
         quantity_required: "",
-        unit: newIngredientData.unit || "kg",
+        unit: chosenUnit,
       });
     } catch (err) {
       setIngredientError(err.message || "Error de conexión");
@@ -488,6 +515,7 @@ const MenuAjustes = () => {
     try {
       const response = await fetch(`${API_BASE_URL}/products`, {
         method: "POST",
+        credentials: "include",
         body: productFormData,
       });
       const rawText = await response.text();
@@ -549,6 +577,7 @@ const MenuAjustes = () => {
     try {
       const response = await fetch(`${API_BASE_URL}/categories`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           editCategoryMode
@@ -585,6 +614,7 @@ const MenuAjustes = () => {
       const isProduct = deleteTarget.type === "product";
       const response = await fetch(`${API_BASE_URL}/${isProduct ? "products" : "categories"}`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           isProduct
@@ -893,7 +923,7 @@ const MenuAjustes = () => {
                 >
                   <div className="relative aspect-[16/9] w-full overflow-hidden bg-muted">
                     <ProductImage
-                      src={product.image_url ? `${IMAGE_BASE_URL}${product.image_url}` : ""}
+                      src={resolveImageUrl(product.image_url)}
                       alt={product.nombre || "Producto del menú"}
                     />
                     <div className="absolute top-2 left-2 flex flex-wrap gap-1">

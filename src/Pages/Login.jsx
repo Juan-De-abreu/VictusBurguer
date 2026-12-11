@@ -15,7 +15,7 @@ const AuthPage = () => {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const { addToCart, updateQuantity } = useCart();
+  const { addToCart } = useCart();
 
   const [formData, setFormData] = useState({
     nombre: "",
@@ -59,6 +59,8 @@ const addPendingFavorite = async (userId) => {
   await axios.post(`${API_BASE_URL}/favorites`, {
     id_user: userId,
     id_product: pending.id
+  }, {
+    withCredentials: true
   });
 };
 
@@ -75,6 +77,8 @@ const handleLogin = async (e) => {
     const response = await axios.post(`${API_BASE_URL}/auth/login`, {
       email: formData.email,
       password: formData.password
+    }, {
+      withCredentials: true
     });
 
     if (response.data.success) {
@@ -107,6 +111,8 @@ const handleLogin = async (e) => {
         email: formData.email,
         telefono: formData.telefono,
         password: formData.password
+      }, {
+        withCredentials: true
       });
 
       if (response.data.success) {

@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { API_BASE_URL } from '../config/api';
 
 const AuthContext = createContext();
 
@@ -8,46 +9,50 @@ export const useAuth = () => {
   return context;
 };
 
-export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
+const readStoredSession = () => {
+  const savedToken = localStorage.getItem('token');
+  const savedUser = localStorage.getItem('user');
 
-  useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    const savedUser = localStorage.getItem('user');
-    
-    if (savedToken && savedUser) {
-      try {
-        setToken(savedToken);
-        setUser(JSON.parse(savedUser));
-      } catch (e) {
-        console.error('Error parsing user:', e);
-        localStorage.clear();
-      }
-    }
-    setLoading(false);
-  }, []);
+  if (!savedToken || !savedUser) {
+    return { token: null, user: null };
+  }
 
- const login = (token, userData) => {
-  
-  const userFinal = {
-    ...userData,
-    role: Number(userData.rol ?? 0) ,
-  };
-  
-  
-  localStorage.setItem('token', token);
-  localStorage.setItem('user', JSON.stringify(userFinal));
-  setToken(token);
-  setUser(userFinal);
+  try {
+    return { token: savedToken, user: JSON.parse(savedUser) };
+  } catch (e) {
+    console.error('Error parsing user:', e);
+    localStorage.clear();
+    return { token: null, user: null };
+  }
 };
+
+export const AuthProvider = ({ children }) => {
+  const [{ token, user }, setSession] = useState(readStoredSession);
+  const [loading] = useState(false);
+
+  const login = (token, userData) => {
+    const userFinal = {
+      ...userData,
+      role: Number(userData.rol ?? 0),
+    };
+
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(userFinal));
+    setSession({ token, user: userFinal });
+  };
 
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    setToken(null);
-    setUser(null);
+    setSession({ token: null, user: null });
+
+    // Destruye también la sesión del servidor; si falla, el estado local ya quedó limpio.
+    fetch(`${API_BASE_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout' }),
+    }).catch(() => {});
   };
 
   const value = {
@@ -56,12 +61,11 @@ export const AuthProvider = ({ children }) => {
     login,
     logout,
     loading,
-    isAuthenticated: !!user && !!token
+    isAuthenticated: !!user && !!token,
   };
 
-  // ✅ CORREGIDO: value prop correctamente
-  return React.createElement(AuthContext.Provider, { 
-    value: value 
+  return React.createElement(AuthContext.Provider, {
+    value,
   }, children);
 };
 

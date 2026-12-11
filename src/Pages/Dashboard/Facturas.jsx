@@ -6,7 +6,7 @@ import {
   CheckCircle2,
   ChevronsLeft,
   ChevronsRight,
-  FileText,
+  Download,
   Filter,
   Receipt,
   RefreshCw,
@@ -113,6 +113,43 @@ const getDocument = (record) => {
   return record.customer_cedula || record.employee_cedula || record.cedula || "N/D";
 };
 
+const getMonthBounds = (monthFrom, monthTo) => {
+  if (!monthFrom || !monthTo) return { valid: false, error: "Selecciona el mes inicial y final." };
+  const [y1, m1] = monthFrom.split("-").map(Number);
+  const [y2, m2] = monthTo.split("-").map(Number);
+  if (!y1 || !m1 || !y2 || !m2) {
+    return { valid: false, error: "Formato de mes inválido." };
+  }
+
+  const startIndex = y1 * 12 + (m1 - 1);
+  const endIndex = y2 * 12 + (m2 - 1);
+  const monthSpan = endIndex - startIndex + 1;
+
+  if (endIndex < startIndex || monthSpan < 1) {
+    return {
+      valid: false,
+      error: "El intervalo debe ser de mínimo 1 mes (el mes final no puede ser anterior al inicial).",
+    };
+  }
+
+  const startDate = `${String(y1).padStart(4, "0")}-${String(m1).padStart(2, "0")}-01`;
+  const lastDay = new Date(y2, m2, 0).getDate();
+  const endDate = `${String(y2).padStart(4, "0")}-${String(m2).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+  return { valid: true, startDate, endDate, monthSpan };
+};
+
+const triggerBlobDownload = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+};
+
 const FilterChip = ({ active, onClick, children }) => (
   <button
     type="button"
@@ -156,6 +193,17 @@ const Facturas = () => {
   });
   const [savingStatusId, setSavingStatusId] = useState(null);
 
+  const currentMonthStr = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  }, []);
+
+  const [monthModalOpen, setMonthModalOpen] = useState(false);
+  const [monthFrom, setMonthFrom] = useState(currentMonthStr);
+  const [monthTo, setMonthTo] = useState(currentMonthStr);
+  const [monthError, setMonthError] = useState("");
+  const [downloadingMonths, setDownloadingMonths] = useState(false);
+
   const queryParams = useMemo(() => {
     const params = new URLSearchParams();
     if (filters.orderType !== "all") params.append("order_type", filters.orderType);
@@ -175,6 +223,7 @@ const Facturas = () => {
       try {
         const response = await fetch(`${API_BASE_URL}/dashboard_records?${queryParams.toString()}`, {
           signal,
+          credentials: "include",
         });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data?.success) {
@@ -212,11 +261,89 @@ const Facturas = () => {
     setReloadKey((key) => key + 1);
   };
 
+  const handleDownloadConsolidatedTablePdf = async (event) => {
+    event.preventDefault();
+    setMonthError("");
+
+    const bounds = getMonthBounds(monthFrom, monthTo);
+    if (!bounds.valid) {
+      setMonthError(bounds.error);
+      return;
+    }
+
+    const orderedRows = records
+      .filter((record) => {
+        const dateStr = String(getRecordDate(record)).slice(0, 10);
+        if (!dateStr) return false;
+        return dateStr >= bounds.startDate && dateStr <= bounds.endDate;
+      })
+      .sort((a, b) => {
+        const da = String(getRecordDate(a));
+        const db = String(getRecordDate(b));
+        if (da !== db) return da.localeCompare(db);
+        return Number(a.source_id || 0) - Number(b.source_id || 0);
+      })
+      .map((record) => ({
+        source_entity: record.source_entity || "",
+        source_id: Number(record.source_id || 0),
+        invoice_id: Number(record.invoice_id || 0),
+        date: String(getRecordDate(record)).slice(0, 10),
+        type: sourceLabel(record.source_entity),
+        invoice_no: pick(record.invoice_number, record.order_number, record.reference),
+        control_no: pick(record.control_number, record.order_number, record.reference),
+        name: getClientName(record),
+        cedula: getDocument(record),
+        currency: getCurrency(record),
+        subtotal: Number(record.subtotal ?? getAmount(record)),
+        delivery: Number(record.delivery_fee ?? 0),
+        tax: Number(record.tax_total ?? 0),
+        total: getAmount(record),
+        status: getRecordStatus(record),
+      }));
+
+    if (orderedRows.length === 0) {
+      setMonthError(`No hay facturas ni registros entre ${monthFrom} y ${monthTo}.`);
+      return;
+    }
+
+    setDownloadingMonths(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/invoices?action=export_months_pdf`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          month_from: monthFrom,
+          month_to: monthTo,
+          rows: orderedRows,
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => null);
+        throw new Error(errData?.error || "No se pudo generar el PDF consolidado");
+      }
+
+      const pdfBlob = await response.blob();
+      triggerBlobDownload(pdfBlob, `Facturas_Tabla_${monthFrom}_a_${monthTo}.pdf`);
+
+      setMonthModalOpen(false);
+      setFeedback({
+        type: "success",
+        text: `PDF consolidado descargado con ${orderedRows.length} registros ordenados (${monthFrom} a ${monthTo}).`,
+      });
+    } catch (err) {
+      setMonthError(err.message || "Error al generar el PDF");
+    } finally {
+      setDownloadingMonths(false);
+    }
+  };
+
   const fetchDetails = async (record) => {
     setSelectedDetails({ invoice: null, items: [], loading: true, error: "", extra: null });
 
     const getJson = async (url) => {
-      const response = await fetch(url);
+      const response = await fetch(url, { credentials: "include" });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.error || `No se pudo cargar (${response.status})`);
       return data;
@@ -327,6 +454,7 @@ const Facturas = () => {
 
       const response = await fetch(`${API_BASE_URL}/${target.endpoint}`, {
         method: "PUT",
+        credentials: "include",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: body.toString(),
       });
@@ -528,6 +656,8 @@ const Facturas = () => {
       ? extra.distance_km
       : extraPricing?.distanceKm ?? null;
 
+  const previewBounds = useMemo(() => getMonthBounds(monthFrom, monthTo), [monthFrom, monthTo]);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -537,7 +667,19 @@ const Facturas = () => {
         actions={
           <>
             <StatusPill tone="neutral">{filteredRecords.length} registros</StatusPill>
-            <Button type="button" variant="outline" size="sm" onClick={reload} disabled={loading}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setMonthError("");
+                setMonthModalOpen(true);
+              }}
+              disabled={loading || downloadingMonths}
+            >
+              <Download className="size-4" aria-hidden="true" />
+              Descargar tabla PDF
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={reload} disabled={loading || downloadingMonths}>
               <RefreshCw className="size-4" aria-hidden="true" />
               Actualizar
             </Button>
@@ -956,6 +1098,91 @@ const Facturas = () => {
           </>
         )}
       </Panel>
+
+      <Dialog
+        open={monthModalOpen}
+        onOpenChange={(open) => {
+          if (!downloadingMonths) setMonthModalOpen(open);
+        }}
+      >
+        <DialogContent className="bg-card font-sans sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+              Exportar facturas en tabla PDF
+            </DialogTitle>
+            <DialogDescription className="leading-6">
+              Elegí un intervalo de mínimo 1 mes. Se generará un solo archivo PDF con formato de tabla tipo Excel y todas las facturas ordenadas cronológicamente.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleDownloadConsolidatedTablePdf} className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="month-from">Mes desde</Label>
+                <Input
+                  id="month-from"
+                  type="month"
+                  value={monthFrom}
+                  onChange={(event) => {
+                    setMonthFrom(event.target.value);
+                    setMonthError("");
+                  }}
+                  disabled={downloadingMonths}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="month-to">Mes hasta</Label>
+                <Input
+                  id="month-to"
+                  type="month"
+                  value={monthTo}
+                  onChange={(event) => {
+                    setMonthTo(event.target.value);
+                    setMonthError("");
+                  }}
+                  disabled={downloadingMonths}
+                  required
+                />
+              </div>
+            </div>
+
+            {previewBounds.valid ? (
+              <p className="text-xs text-muted-foreground">
+                Intervalo seleccionado: <strong className="text-foreground">{previewBounds.monthSpan}</strong>{" "}
+                {previewBounds.monthSpan === 1 ? "mes" : "meses"} ({previewBounds.startDate} al{" "}
+                {previewBounds.endDate}).
+              </p>
+            ) : null}
+
+            {monthError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-destructive/25 bg-destructive/[0.05] px-3 py-2 text-xs text-destructive"
+              >
+                <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <span>{monthError}</span>
+              </div>
+            ) : null}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMonthModalOpen(false)}
+                disabled={downloadingMonths}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={downloadingMonths || !previewBounds.valid}>
+                <Download className="size-4" aria-hidden="true" />
+                {downloadingMonths ? "Generando PDF…" : "Descargar PDF consolidado"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={Boolean(selectedRecord)}

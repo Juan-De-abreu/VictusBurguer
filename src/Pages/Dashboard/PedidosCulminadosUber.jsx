@@ -29,23 +29,94 @@ import {
 } from "@/Components/ui/dialog";
 import { Input } from "@/Components/ui/input";
 
-const getDriverEarning = (order) => {
-  if (order?.driver_earning !== undefined && order?.driver_earning !== null && Number(order.driver_earning) > 0) {
-    return Number(order.driver_earning);
+const FALLBACK_RATE = 900;
+
+const fetchBcvRate = async () => {
+  const res = await fetch(`${API_BASE_URL}/bcv_rate`, { credentials: "include" });
+  if (!res.ok) throw new Error(`BCV API HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data.success) throw new Error(data.error || "No se pudo obtener la tasa");
+  return data.rate;
+};
+
+const normalizeCurrency = (rawCurrency) => {
+  const val = String(rawCurrency || "USD").trim().toUpperCase();
+  if (["VES", "BS", "BS.", "VEF", "BOLIVAR", "BOLIVARES", "BOLÍVAR", "BOLÍVARES"].includes(val)) {
+    return "VES";
   }
-  if (order?.delivery_fee !== undefined && order?.delivery_fee !== null && Number(order.delivery_fee) > 0) {
-    return Number(order.delivery_fee);
+  return "USD";
+};
+
+const getOrderRate = (order, fallbackRate = null) => {
+  const rawRate =
+    order?.exchange_rate ??
+    order?.tasa_cambio ??
+    order?.tasa ??
+    order?.rate ??
+    null;
+
+  if (rawRate !== null && rawRate !== undefined && String(rawRate).trim() !== "") {
+    const parsed = Number(rawRate);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
   }
-  if (order?.delivery_lat && order?.delivery_lng) {
-    const calc = calculateValenciaDelivery(
-      order.delivery_lat,
-      order.delivery_lng,
-      order.currency || "USD",
-      order.exchange_rate || 38.5
-    );
-    return Number(calc.deliveryFee || 0);
+  return fallbackRate ?? FALLBACK_RATE;
+};
+
+const getDriverEarning = (order, targetCurrency = null, bcvRate = null) => {
+  if (!order) return 0;
+
+  const baseCurrency = normalizeCurrency(
+    order.currency ?? order.moneda ?? order.payment_currency ?? "USD"
+  );
+  const desiredCurrency = targetCurrency ? normalizeCurrency(targetCurrency) : baseCurrency;
+  const rate = getOrderRate(order, bcvRate);
+
+  const hasCoordsOrDistance = Boolean(
+    (order.delivery_lat !== undefined && order.delivery_lat !== null && order.delivery_lat !== "") ||
+      (order.delivery_lng !== undefined && order.delivery_lng !== null && order.delivery_lng !== "") ||
+      (order.distance_km !== undefined && order.distance_km !== null && Number(order.distance_km) > 0)
+  );
+
+  const calcFromValencia = hasCoordsOrDistance
+    ? calculateValenciaDelivery(
+        order.delivery_lat,
+        order.delivery_lng,
+        desiredCurrency,
+        rate
+      )
+    : null;
+
+  let amount = 0;
+
+  if (
+    order.driver_earning !== undefined &&
+    order.driver_earning !== null &&
+    Number(order.driver_earning) > 0
+  ) {
+    amount = Number(order.driver_earning);
+  } else if (
+    order.delivery_fee !== undefined &&
+    order.delivery_fee !== null &&
+    Number(order.delivery_fee) > 0
+  ) {
+    amount = Number(order.delivery_fee);
+  } else if (calcFromValencia && Number(calcFromValencia.deliveryFee) > 0) {
+    return Number(calcFromValencia.deliveryFee);
   }
-  return 0;
+
+  if (amount <= 0) return 0;
+
+  if (baseCurrency === "USD" && desiredCurrency === "VES") {
+    return Number((amount * rate).toFixed(2));
+  }
+
+  if (baseCurrency === "VES" && desiredCurrency === "USD") {
+    return Number((amount / rate).toFixed(2));
+  }
+
+  return Number(amount.toFixed(2));
 };
 
 const isCurrentMonth = (dateString) => {
@@ -63,6 +134,7 @@ const PedidosCulminadosUber = () => {
   const { user } = useAuth();
   const currentUserId = Number(user?.user_id || user?.id || 0);
 
+  const [bcvRate, setBcvRate] = useState(null);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,6 +146,12 @@ const PedidosCulminadosUber = () => {
   const [checkedItemIds, setCheckedItemIds] = useState({});
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+
+  useEffect(() => {
+    fetchBcvRate()
+      .then((rate) => setBcvRate(rate))
+      .catch(() => setBcvRate(null));
+  }, []);
 
   useEffect(() => {
     if (!currentUserId) {
@@ -88,6 +166,7 @@ const PedidosCulminadosUber = () => {
       try {
         const response = await fetch(`${API_BASE_URL}/orders_clientes`, {
           signal: controller.signal,
+          credentials: "include",
         });
         const data = await response.json().catch(() => null);
         if (!response.ok) {
@@ -104,7 +183,7 @@ const PedidosCulminadosUber = () => {
           .filter(
             (order) =>
               Number(order.driver_user_id || 0) === currentUserId &&
-              order.kitchen_status === "entregado"
+              String(order.kitchen_status || "").toLowerCase() === "entregado"
           )
           .sort((a, b) => {
             const dateA = new Date(
@@ -146,7 +225,8 @@ const PedidosCulminadosUber = () => {
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/order_items_clientes?order_id=${order.order_id}`
+        `${API_BASE_URL}/order_items_clientes?order_id=${order.order_id}`,
+        { credentials: "include" }
       );
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -188,12 +268,11 @@ const PedidosCulminadosUber = () => {
       const dateRef =
         order.updated_at || order.driver_assigned_at || order.created_at;
       if (!isCurrentMonth(dateRef)) return;
-      const currency =
-        String(order.currency || "USD").toUpperCase() === "VES" ? "VES" : "USD";
-      totals[currency] += getDriverEarning(order);
+      totals.USD += getDriverEarning(order, "USD", bcvRate);
+      totals.VES += getDriverEarning(order, "VES", bcvRate);
     });
     return totals;
-  }, [orders]);
+  }, [orders, bcvRate]);
 
   const visibleOrders = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -302,11 +381,11 @@ const PedidosCulminadosUber = () => {
           ) : (
             <ul className="divide-y divide-border/60">
               {visibleOrders.map((order) => {
-                const earning = getDriverEarning(order);
-                const currency =
-                  String(order.currency || "USD").toUpperCase() === "VES"
-                    ? "VES"
-                    : "USD";
+                const currency = normalizeCurrency(
+                  order.currency ?? order.moneda ?? order.payment_currency ?? "USD"
+                );
+                const earning = getDriverEarning(order, currency, bcvRate);
+                const earningBs = getDriverEarning(order, "VES", bcvRate);
                 return (
                   <li key={order.order_id}>
                     <button
@@ -331,6 +410,12 @@ const PedidosCulminadosUber = () => {
                           <strong className="tabular-nums text-foreground">
                             {formatMoney(earning, currency)}
                           </strong>
+                          {currency !== "VES" && earningBs > 0 ? (
+                            <span className="tabular-nums text-muted-foreground">
+                              {" "}
+                              ({formatMoney(earningBs, "VES")})
+                            </span>
+                          ) : null}
                         </span>
                       </span>
                       <StatusPill tone="success" className="shrink-0">
@@ -363,77 +448,88 @@ const PedidosCulminadosUber = () => {
             <LoadingState label="Cargando elementos de la entrega…" rows={4} />
           ) : detailError ? (
             <ErrorState message={detailError} />
-          ) : (
-            <div className="space-y-4">
-              <div className="flex items-baseline justify-between rounded-lg border border-border/70 bg-muted/40 px-4 py-3">
-                <span className="text-xs text-muted-foreground">
-                  Tu ganancia por este delivery
-                </span>
-                <span className="text-lg font-semibold tabular-nums text-foreground">
-                  {formatMoney(
-                    getDriverEarning(selectedOrder),
-                    String(selectedOrder?.currency || "USD").toUpperCase() === "VES"
-                      ? "VES"
-                      : "USD"
-                  )}
-                </span>
-              </div>
+          ) : selectedOrder ? (
+            (() => {
+              const orderCurrency = normalizeCurrency(
+                selectedOrder.currency ?? selectedOrder.moneda ?? selectedOrder.payment_currency ?? "USD"
+              );
+              const earningMain = getDriverEarning(selectedOrder, orderCurrency, bcvRate);
+              const earningBs = getDriverEarning(selectedOrder, "VES", bcvRate);
+              return (
+                <div className="space-y-4">
+                  <div className="flex items-baseline justify-between rounded-lg border border-border/70 bg-muted/40 px-4 py-3">
+                    <span className="text-xs text-muted-foreground">
+                      Tu ganancia por este delivery
+                    </span>
+                    <div className="text-right">
+                      <span className="block text-lg font-semibold tabular-nums text-foreground">
+                        {formatMoney(earningMain, orderCurrency)}
+                      </span>
+                      {orderCurrency !== "VES" ? (
+                        <span className="block text-xs tabular-nums text-muted-foreground">
+                          {formatMoney(earningBs, "VES")}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
 
-              <div>
-                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
-                  <Package className="size-4 text-brand-soft" aria-hidden="true" />
-                  Elementos entregados ({checkedCount}/{selectedItems.length} confirmados)
-                </h3>
+                  <div>
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
+                      <Package className="size-4 text-brand-soft" aria-hidden="true" />
+                      Elementos entregados ({checkedCount}/{selectedItems.length} confirmados)
+                    </h3>
 
-                {selectedItems.length === 0 ? (
-                  <p className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-                    Esta orden no tiene elementos registrados.
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
-                    {selectedItems.map((item, idx) => {
-                      const itemKey =
-                        item.order_item_id || `${item.product_id}-${idx}`;
-                      const qty = Number(item.quantity || 1);
-                      const isChecked = Boolean(checkedItemIds[itemKey]);
+                    {selectedItems.length === 0 ? (
+                      <p className="rounded-lg bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+                        Esta orden no tiene elementos registrados.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
+                        {selectedItems.map((item, idx) => {
+                          const itemKey =
+                            item.order_item_id || `${item.product_id}-${idx}`;
+                          const qty = Number(item.quantity || 1);
+                          const isChecked = Boolean(checkedItemIds[itemKey]);
 
-                      return (
-                        <li
-                          key={itemKey}
-                          className="flex items-center justify-between gap-3 px-4 py-2.5"
-                        >
-                          <label className="flex flex-1 cursor-pointer items-center gap-3 text-sm text-foreground">
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => toggleItemCheck(itemKey)}
-                              className="size-4 rounded border-input"
-                            />
-                            <span
-                              className={
-                                isChecked
-                                  ? "line-through text-muted-foreground"
-                                  : ""
-                              }
+                          return (
+                            <li
+                              key={itemKey}
+                              className="flex items-center justify-between gap-3 px-4 py-2.5"
                             >
-                              {item.product_name}
-                            </span>
-                          </label>
-                          <span className="text-sm tabular-nums text-muted-foreground">
-                            {qty} {qty === 1 ? "unidad" : "unidades"}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-          )}
+                              <label className="flex flex-1 cursor-pointer items-center gap-3 text-sm text-foreground">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleItemCheck(itemKey)}
+                                  className="size-4 rounded border-input"
+                                />
+                                <span
+                                  className={
+                                    isChecked
+                                      ? "line-through text-muted-foreground"
+                                      : ""
+                                  }
+                                >
+                                  {item.product_name}
+                                </span>
+                              </label>
+                              <span className="text-sm tabular-nums text-muted-foreground">
+                                {qty} {qty === 1 ? "unidad" : "unidades"}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>
   );
 };
 
-export default PedidosCulminadosUber;
+export default PedidosCulminadosUber;   

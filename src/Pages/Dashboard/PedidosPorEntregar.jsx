@@ -32,6 +32,56 @@ import {
 } from "@/Components/ui/dialog";
 import { Input } from "@/Components/ui/input";
 
+const FALLBACK_RATE = 900;
+
+const fetchBcvRate = async () => {
+  const res = await fetch(`${API_BASE_URL}/bcv_rate`, { credentials: "include" });
+  if (!res.ok) throw new Error(`BCV API HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data.success) throw new Error(data.error || "No se pudo obtener la tasa");
+  return data.rate;
+};
+
+const normalizeCurrency = (rawCurrency) => {
+  const val = String(rawCurrency || "USD").trim().toUpperCase();
+  if (["VES", "BS", "BS.", "VEF", "BOLIVAR", "BOLIVARES", "BOLÍVAR", "BOLÍVARES"].includes(val)) {
+    return "VES";
+  }
+  return "USD";
+};
+
+const resolveRate = (order, bcvRate = null) => {
+  const raw =
+    order?.exchange_rate ??
+    order?.tasa_cambio ??
+    order?.tasa ??
+    order?.rate ??
+    null;
+  if (raw !== null && raw !== undefined && String(raw).trim() !== "") {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return bcvRate ?? FALLBACK_RATE;
+};
+
+const computeAmountInCurrency = (order, rawAmount, targetCurrency, bcvRate = null) => {
+  const baseCurrency = normalizeCurrency(
+    order?.currency ?? order?.moneda ?? order?.payment_currency ?? "USD"
+  );
+  const desired = normalizeCurrency(targetCurrency);
+  const rate = resolveRate(order, bcvRate);
+  const amount = Number(rawAmount || 0);
+
+  if (amount <= 0) return 0;
+  if (baseCurrency === "USD" && desired === "VES") {
+    return Number((amount * rate).toFixed(2));
+  }
+  if (baseCurrency === "VES" && desired === "USD") {
+    return Number((amount / rate).toFixed(2));
+  }
+  return Number(amount.toFixed(2));
+};
+
 const PedidosPorEntregar = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -43,6 +93,7 @@ const PedidosPorEntregar = () => {
   const resizeTimerRef = useRef(null);
   const lastSizeRef = useRef({ width: 0, height: 0 });
 
+  const [bcvRate, setBcvRate] = useState(null);
   const [orders, setOrders] = useState([]);
   const [hasVehicle, setHasVehicle] = useState(true);
   const [loading, setLoading] = useState(isDriver);
@@ -58,6 +109,12 @@ const PedidosPorEntregar = () => {
 
   const triggerRefresh = useCallback(() => {
     setReloadKey((key) => key + 1);
+  }, []);
+
+  useEffect(() => {
+    fetchBcvRate()
+      .then((rate) => setBcvRate(rate))
+      .catch(() => setBcvRate(null));
   }, []);
 
   useEffect(() => {
@@ -301,13 +358,54 @@ const PedidosPorEntregar = () => {
     );
   }
 
-  const selectedPricing = selectedOrder
+  const selectedCurrency = selectedOrder
+    ? normalizeCurrency(
+        selectedOrder.currency ??
+          selectedOrder.moneda ??
+          selectedOrder.payment_currency ??
+          "USD"
+      )
+    : "USD";
+  const selectedRate = resolveRate(selectedOrder, bcvRate);
+
+  const selectedPricingBase = selectedOrder
     ? calculateValenciaDelivery(
         selectedOrder.delivery_lat,
         selectedOrder.delivery_lng,
-        selectedOrder.currency || "USD"
+        selectedCurrency,
+        selectedRate
       )
     : null;
+
+  const selectedPricingBs = selectedOrder
+    ? calculateValenciaDelivery(
+        selectedOrder.delivery_lat,
+        selectedOrder.delivery_lng,
+        "VES",
+        selectedRate
+      )
+    : null;
+
+  const selectedFeeBase =
+    selectedOrder?.delivery_fee !== undefined &&
+    selectedOrder?.delivery_fee !== null &&
+    Number(selectedOrder.delivery_fee) > 0
+      ? Number(selectedOrder.delivery_fee)
+      : Number(selectedPricingBase?.deliveryFee ?? 0);
+
+  const selectedFeeBs =
+    selectedOrder?.delivery_fee !== undefined &&
+    selectedOrder?.delivery_fee !== null &&
+    Number(selectedOrder.delivery_fee) > 0
+      ? computeAmountInCurrency(selectedOrder, selectedOrder.delivery_fee, "VES", bcvRate)
+      : Number(selectedPricingBs?.deliveryFee ?? 0);
+
+  const selectedTotalBs = computeAmountInCurrency(
+    selectedOrder,
+    selectedOrder?.total,
+    "VES",
+    bcvRate
+  );
 
   return (
     <div ref={containerRef} className="space-y-6">
@@ -384,19 +482,38 @@ const PedidosPorEntregar = () => {
             <>
               <ul className="divide-y divide-border/60">
                 {visibleOrders.map((order) => {
-                  const pricing = calculateValenciaDelivery(
+                  const orderCurrency = normalizeCurrency(
+                    order.currency ?? order.moneda ?? order.payment_currency ?? "USD"
+                  );
+                  const rate = resolveRate(order, bcvRate);
+                  const pricingBase = calculateValenciaDelivery(
                     order.delivery_lat,
                     order.delivery_lng,
-                    order.currency || "USD"
+                    orderCurrency,
+                    rate
+                  );
+                  const pricingBs = calculateValenciaDelivery(
+                    order.delivery_lat,
+                    order.delivery_lng,
+                    "VES",
+                    rate
                   );
                   const feeVal =
-                    order.delivery_fee !== undefined && order.delivery_fee !== null
+                    order.delivery_fee !== undefined &&
+                    order.delivery_fee !== null &&
+                    Number(order.delivery_fee) > 0
                       ? Number(order.delivery_fee)
-                      : pricing.deliveryFee;
+                      : Number(pricingBase.deliveryFee);
+                  const feeBs =
+                    order.delivery_fee !== undefined &&
+                    order.delivery_fee !== null &&
+                    Number(order.delivery_fee) > 0
+                      ? computeAmountInCurrency(order, order.delivery_fee, "VES", bcvRate)
+                      : Number(pricingBs.deliveryFee);
                   const distVal =
                     order.distance_km !== undefined && order.distance_km !== null
                       ? order.distance_km
-                      : pricing.distanceKm;
+                      : pricingBase.distanceKm;
 
                   return (
                     <li key={order.order_id}>
@@ -420,7 +537,7 @@ const PedidosPorEntregar = () => {
                             {order.kitchen_status || "pendiente"}
                             {distVal !== null ? ` · ${distVal} km desde centro Valencia` : ""}
                             {" · Delivery: "}
-                            {formatMoney(feeVal, order.currency || "USD")}
+                            {formatMoney(feeVal, orderCurrency)} ({formatMoney(feeBs, "VES")})
                           </span>
                         </span>
                         <StatusPill tone="success" className="shrink-0">
@@ -499,16 +616,14 @@ const PedidosPorEntregar = () => {
                   {
                     label: "Distancia Valencia",
                     value:
-                      selectedOrder?.distance_km ?? selectedPricing?.distanceKm
-                        ? `${selectedOrder?.distance_km ?? selectedPricing?.distanceKm} km`
+                      selectedOrder?.distance_km ?? selectedPricingBase?.distanceKm
+                        ? `${selectedOrder?.distance_km ?? selectedPricingBase?.distanceKm} km`
                         : "—",
                   },
                   {
                     label: "Tarifa delivery",
-                    value: formatMoney(
-                      selectedOrder?.delivery_fee ?? selectedPricing?.deliveryFee ?? 0,
-                      selectedOrder?.currency || "USD"
-                    ),
+                    value: formatMoney(selectedFeeBase, selectedCurrency),
+                    subValue: formatMoney(selectedFeeBs, "VES"),
                   },
                   {
                     label: "Comidas",
@@ -529,6 +644,11 @@ const PedidosPorEntregar = () => {
                     <dd className="mt-1 text-sm font-semibold text-foreground">
                       {item.value ?? "—"}
                     </dd>
+                    {item.subValue ? (
+                      <dd className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                        {item.subValue}
+                      </dd>
+                    ) : null}
                   </div>
                 ))}
               </dl>
@@ -538,12 +658,14 @@ const PedidosPorEntregar = () => {
                   <span className="text-xs text-muted-foreground">
                     Total del pedido
                   </span>
-                  <span className="text-lg font-semibold tabular-nums text-foreground">
-                    {formatMoney(
-                      selectedOrder.total,
-                      selectedOrder.currency || "USD"
-                    )}
-                  </span>
+                  <div className="text-right">
+                    <span className="block text-lg font-semibold tabular-nums text-foreground">
+                      {formatMoney(selectedOrder.total, selectedCurrency)}
+                    </span>
+                    <span className="block text-xs tabular-nums text-muted-foreground">
+                      {formatMoney(selectedTotalBs, "VES")}
+                    </span>
+                  </div>
                 </div>
               ) : null}
 
@@ -568,10 +690,7 @@ const PedidosPorEntregar = () => {
                         </span>
                         <span className="text-sm tabular-nums text-muted-foreground">
                           {Number(item.quantity || 0)} ×{" "}
-                          {formatMoney(
-                            item.unit_price,
-                            selectedOrder?.currency || "USD"
-                          )}
+                          {formatMoney(item.unit_price, selectedCurrency)}
                         </span>
                       </li>
                     ))}
@@ -603,4 +722,4 @@ const PedidosPorEntregar = () => {
   );
 };
 
-export default PedidosPorEntregar;
+export default PedidosPorEntregar;   

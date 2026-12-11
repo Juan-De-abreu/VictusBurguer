@@ -3,9 +3,7 @@ import "./App.css";
 import Home from "./Pages/Home";
 import Header from "./Components/Header";
 import Footer from "./Components/Footer";
-import Desayunos from "./Pages/Desayunos";
-import Almuerzos from "./Pages/Almuerzos";
-import ComidaRapida from "./Pages/ComidaRapida";
+
 import ProductDetail from "./Components/ProductsDetail";
 import Login from "./Pages/Login";
 import Cart from "./Pages/Cart";
@@ -14,7 +12,7 @@ import Ajustes from "./Pages/Ajustes";
 import RoleProtectedRoute from "./Components/RoleProtectedRoute";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { CartProvider } from "./contexts/CartContext";
-
+import CategoriaMenu from "./Pages/CategoriaMenu";
 // ✅ IMPORTS Dashboard Páginas
 
 import Inventario from "./Pages/Dashboard/Inventario";
@@ -62,11 +60,12 @@ function App() {
             <Routes>
               {/* ✅ PÚBLICAS */}
               <Route path="/" element={<PublicRoute><Home /></PublicRoute>} />
-              <Route path="/Desayunos" element={<PublicRoute><Desayunos /></PublicRoute>} />
-              <Route path="/Almuerzos" element={<PublicRoute><Almuerzos /></PublicRoute>} />
+              {/* ✅ RUTA GLOBAL PARA TODAS LAS CATEGORÍAS */}
+<Route path="/categoria/:categoria" element={<PublicRoute><CategoriaMenu /></PublicRoute>} />
+<Route path="/menu/:categoria" element={<PublicRoute><CategoriaMenu /></PublicRoute>} />
+<Route path="/menu" element={<PublicRoute><CategoriaMenu /></PublicRoute>} />
                             <Route path="/favoritos" element={<PublicRoute><Favorites /></PublicRoute>} />
 
-              <Route path="/ComidaRapida" element={<PublicRoute><ComidaRapida /></PublicRoute>} />
               <Route path="/product/:productId" element={<PublicRoute><ProductDetail /></PublicRoute>} />
               <Route path="/carrito" element={<PublicRoute><Cart /></PublicRoute>} />
               <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />

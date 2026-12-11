@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -15,10 +15,21 @@ import AddressPicker from '../Components/AddressPicker';
 import { API_BASE_URL } from '../config/api';
 import { calculateValenciaDelivery } from '../lib/valenciaDelivery';
 
+const FALLBACK_RATE = 900;
+
+const fetchBcvRate = async () => {
+  const res = await fetch(`${API_BASE_URL}/bcv_rate`, { credentials: 'include' });
+  if (!res.ok) throw new Error(`BCV API HTTP ${res.status}`);
+  const data = await res.json();
+  if (!data.success) throw new Error(data.error || 'No se pudo obtener la tasa');
+  return data.rate;
+};
+
 const CartPage = () => {
   const { cart, totalItems, updateQuantity, removeFromCart, clearCart } = useCart();
   const navigate = useNavigate();
 
+  const [bcvRate, setBcvRate] = useState(null);
   const [delivery, setDelivery] = useState({
     address: '',
     lat: null,
@@ -27,6 +38,19 @@ const CartPage = () => {
   });
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    fetchBcvRate()
+      .then((rate) => setBcvRate(rate))
+      .catch(() => setBcvRate(null));
+  }, []);
+
+  const rate = bcvRate ?? FALLBACK_RATE;
+
+  const toBs = (usdAmount) => {
+    if (usdAmount <= 0) return 0;
+    return Number((usdAmount * rate).toFixed(2));
+  };
 
   // Referencia visual; el backend recalcula desde la BD
   const subtotalWithDiscount = useMemo(
@@ -52,8 +76,8 @@ const CartPage = () => {
   );
 
   const deliveryPricing = useMemo(
-    () => calculateValenciaDelivery(delivery.lat, delivery.lng, 'USD'),
-    [delivery.lat, delivery.lng]
+    () => calculateValenciaDelivery(delivery.lat, delivery.lng, 'USD', rate),
+    [delivery.lat, delivery.lng, rate]
   );
 
   const hasDeliveryCoords = Boolean(delivery.lat && delivery.lng);
@@ -80,6 +104,7 @@ const CartPage = () => {
       const orderData = {
         currency: 'USD',
         payment_method: temporaryPaymentMethod,
+        exchange_rate: rate,
         distance_km: deliveryPricing.distanceKm,
         delivery_fee: estimatedDeliveryFee,
         items: cart.map((item) => ({
@@ -98,6 +123,7 @@ const CartPage = () => {
 
       const res = await fetch(`${API_BASE_URL}/orders_clientes`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(orderData),
       });
@@ -259,12 +285,18 @@ const CartPage = () => {
                             <strong className="tabular-nums text-[var(--letra)]">
                               ${lineSubtotal.toFixed(2)}
                             </strong>
+                            <span className="ml-1.5 text-xs tabular-nums text-[var(--letra)]/50">
+                              Bs. {toBs(lineSubtotal).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </span>
                           </span>
                         </div>
 
                         {lineSavings > 0 ? (
                           <p className="text-xs font-medium text-emerald-400">
                             Ahorrás ${lineSavings.toFixed(2)} en este producto
+                            <span className="ml-1.5 text-[var(--letra)]/50">
+                              (Bs. {toBs(lineSavings).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                            </span>
                           </p>
                         ) : null}
                       </div>
@@ -336,16 +368,26 @@ const CartPage = () => {
 
                   <div className="flex items-center justify-between text-[var(--letra)]/80">
                     <dt>Subtotal</dt>
-                    <dd className="font-semibold tabular-nums text-[var(--letra)]">
-                      ${subtotalWithDiscount.toFixed(2)}
+                    <dd className="text-right">
+                      <span className="font-semibold tabular-nums text-[var(--letra)]">
+                        ${subtotalWithDiscount.toFixed(2)}
+                      </span>
+                      <span className="block text-xs tabular-nums text-[var(--letra)]/50">
+                        Bs. {toBs(subtotalWithDiscount).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
                     </dd>
                   </div>
 
                   {discountSavings > 0 ? (
                     <div className="flex items-center justify-between text-emerald-400">
                       <dt>Ahorro por descuento</dt>
-                      <dd className="font-semibold tabular-nums">
-                        −${discountSavings.toFixed(2)}
+                      <dd className="text-right">
+                        <span className="font-semibold tabular-nums">
+                          −${discountSavings.toFixed(2)}
+                        </span>
+                        <span className="block text-xs tabular-nums text-[var(--letra)]/50">
+                          Bs. {toBs(discountSavings).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
                       </dd>
                     </div>
                   ) : null}
@@ -357,17 +399,31 @@ const CartPage = () => {
                         ? ` (${deliveryPricing.distanceKm} km)`
                         : ''}
                     </dt>
-                    <dd className="font-semibold tabular-nums text-[var(--letra)]">
-                      {hasDeliveryCoords
-                        ? `$${estimatedDeliveryFee.toFixed(2)}`
-                        : 'Seleccioná punto'}
+                    <dd className="text-right">
+                      {hasDeliveryCoords ? (
+                        <>
+                          <span className="font-semibold tabular-nums text-[var(--letra)]">
+                            ${estimatedDeliveryFee.toFixed(2)}
+                          </span>
+                          <span className="block text-xs tabular-nums text-[var(--letra)]/50">
+                            Bs. {toBs(estimatedDeliveryFee).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </>
+                      ) : (
+                        'Seleccioná punto'
+                      )}
                     </dd>
                   </div>
 
                   <div className="flex items-baseline justify-between border-t border-white/15 pt-3 text-base font-bold">
                     <span>Total estimado</span>
-                    <span className="text-xl tabular-nums text-emerald-400 sm:text-2xl">
-                      ${estimatedTotal.toFixed(2)}
+                    <span className="text-right">
+                      <span className="block text-xl tabular-nums text-emerald-400 sm:text-2xl">
+                        ${estimatedTotal.toFixed(2)}
+                      </span>
+                      <span className="block text-xs tabular-nums text-[var(--letra)]/50">
+                        Bs. {toBs(estimatedTotal).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
                     </span>
                   </div>
                 </dl>
@@ -405,4 +461,4 @@ const CartPage = () => {
   );
 };
 
-export default CartPage;
+export default CartPage;   

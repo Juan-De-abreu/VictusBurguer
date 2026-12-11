@@ -7,7 +7,7 @@ export const ACTIVE_BRANCHES = Object.freeze([
     isIsland: false,
     lat: 10.18283,
     lng: -68.0033,
-    maxRadiusKm: 22.0,
+    maxRadiusKm: 300.0,
     baseKm: 2.0,
     baseFeeUsd: 1.5,
     perExtraKmUsd: 0.45,
@@ -107,7 +107,7 @@ export const calculateValenciaDelivery = (
   lat,
   lng,
   currency = "USD",
-  exchangeRate = 38.5
+  exchangeRate = 1.5
 ) => {
   const normalizedCurrency =
     String(currency || "USD").toUpperCase() === "VES" ? "VES" : "USD";
@@ -174,20 +174,6 @@ export const calculateValenciaDelivery = (
   }
 
   const roadDistanceKm = Number((nearestStraightKm * 1.28).toFixed(2));
-
-  if (roadDistanceKm > nearestBranch.maxRadiusKm) {
-    return {
-      available: false,
-      reason: `La dirección está a ${roadDistanceKm} km de ${nearestBranch.name} (máximo ${nearestBranch.maxRadiusKm} km).`,
-      branchId: nearestBranch.id,
-      branchName: nearestBranch.name,
-      distanceKm: roadDistanceKm,
-      deliveryFee: 0,
-      deliveryFeeUsd: 0,
-      currency: normalizedCurrency,
-    };
-  }
-
   const extraKm = Math.max(0, roadDistanceKm - nearestBranch.baseKm);
   const rawUsd =
     nearestBranch.baseFeeUsd + extraKm * nearestBranch.perExtraKmUsd;
@@ -197,9 +183,13 @@ export const calculateValenciaDelivery = (
       ? Number((feeUsd * rate).toFixed(2))
       : feeUsd;
 
+  const withinRadius = roadDistanceKm <= nearestBranch.maxRadiusKm;
+
   return {
-    available: true,
-    reason: null,
+    available: withinRadius,
+    reason: withinRadius
+      ? null
+      : `La dirección está a ${roadDistanceKm} km de ${nearestBranch.name} (máximo ${nearestBranch.maxRadiusKm} km).`,
     branchId: nearestBranch.id,
     branchName: nearestBranch.name,
     distanceKm: roadDistanceKm,
