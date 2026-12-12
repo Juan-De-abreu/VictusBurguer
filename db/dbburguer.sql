@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1:3306
--- Tiempo de generación: 11-12-2026 a las 21:17:10
+-- Tiempo de generación: 12-12-2026 a las 02:50:11
 -- Versión del servidor: 8.4.7
 -- Versión de PHP: 8.3.28
 
@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS `addresses` (
   `referencia` text,
   PRIMARY KEY (`address_id`),
   KEY `user_id` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=21 DEFAULT CHARSET=utf8mb3;
+) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb3;
 
 --
 -- Volcado de datos para la tabla `addresses`
@@ -61,7 +61,9 @@ INSERT INTO `addresses` (`address_id`, `user_id`, `calle`, `ciudad`, `latitud`, 
 (17, 12, 'Avenida Francisco Lazo Martí, Colinas de Santa Mónica, Santa Mónica, Los Rosales, Caracas, Parroquia San Pedro, Municipio Libertador, Distrito Metropolitano de Caracas, Distrito Capital, 1041, Venezuela', 'Carabobo', 10.47179506, -66.89013367, NULL),
 (18, 12, 'Avenida Principal La Vivienda, La Vivienda Popular, Sector Antonieta de Celli, Los Guayos, Parroquia Los Guayos, Municipio Los Guayos, Estado Carabobo, 2011, Venezuela', 'Carabobo', 10.17802781, -67.93545625, NULL),
 (19, 12, 'calle colombia, San Blas, Valencia, Parroquia San Blas, Municipio Valencia, Estado Carabobo, 2001, Venezuela', 'Carabobo', 10.18702996, -67.98396119, NULL),
-(20, 12, 'Avenida Santa Ana, Sector Bello Campo, Barrio La Cruz, Caracas, Municipio Chacao, Distrito Metropolitano de Caracas, Estado Miranda, 1060, Venezuela', 'Carabobo', 10.49220048, -66.85137813, NULL);
+(20, 12, 'Avenida Santa Ana, Sector Bello Campo, Barrio La Cruz, Caracas, Municipio Chacao, Distrito Metropolitano de Caracas, Estado Miranda, 1060, Venezuela', 'Carabobo', 10.49220048, -66.85137813, NULL),
+(21, 12, 'Avenida San Juan, Barrio Ambrosio Plaza, Barrio Ruiz Pineda II, Valencia, Parroquia Miguel Peña, Municipio Valencia, Estado Carabobo, 2001, Venezuela', 'Carabobo', 10.15308411, -68.00860948, 'bajo tu culo'),
+(22, 12, 'Calle C, Caracas, Residencias Valle Arriba Golf, Los Campitos, Santa Fe, Parroquia Nuestra Señora del Rosario, Municipio Baruta, Distrito Metropolitano de Caracas, Estado Miranda, 1080, Venezuela', 'Carabobo', 10.46890643, -66.86681872, NULL);
 
 -- --------------------------------------------------------
 
@@ -128,7 +130,7 @@ CREATE TABLE IF NOT EXISTS `drivers` (
   PRIMARY KEY (`driver_id`),
   UNIQUE KEY `uq_drivers_user_id` (`user_id`),
   KEY `idx_drivers_estado` (`estado`)
-) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb3;
+) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb3;
 
 --
 -- Volcado de datos para la tabla `drivers`
@@ -150,7 +152,7 @@ INSERT INTO `drivers` (`driver_id`, `user_id`, `nombre`, `foto_url`, `vehiculo`,
 (13, 28, 'Javier Morales', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Javier', 'Carro Toyota Corolla', 'disponible', 1, 10.21480000, -67.99870000, '2026-12-10 19:59:22'),
 (14, 29, 'Diego Contreras', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Diego', 'Moto MD Haojin', 'disponible', 1, 10.24960000, -67.94420000, '2026-12-10 19:59:22'),
 (15, 30, 'Oscar Fuentes', 'https://api.dicebear.com/7.x/avataaars/svg?seed=Oscar', 'Moto Toro Tiger', 'offline', 1, 10.23340000, -67.95580000, '2026-12-10 19:59:22'),
-(16, 15, 'juan uber de abreu', NULL, 'Moto EK Expres 150 (ASD213)', 'disponible', 1, NULL, NULL, '2026-12-11 21:15:53');
+(16, 15, 'juan uber de abreu', NULL, 'Moto EK Expres 150 (ASD213)', 'disponible', 1, NULL, NULL, '2026-12-12 02:46:40');
 
 -- --------------------------------------------------------
 
@@ -176,7 +178,7 @@ CREATE TABLE IF NOT EXISTS `driver_vehicles` (
   KEY `idx_driver_vehicles_user` (`user_id`),
   KEY `idx_driver_vehicles_driver` (`driver_id`),
   KEY `idx_driver_vehicles_user_active` (`user_id`,`is_active`)
-) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `driver_vehicles`
@@ -198,7 +200,8 @@ INSERT INTO `driver_vehicles` (`vehicle_id`, `user_id`, `driver_id`, `tipo_vehic
 (13, 28, 13, 'carro', 'Toyota', 'Corolla 2010', 'AC3Y62K', 'Blanco', 1, '2026-12-10 19:59:22', '2026-12-10 19:59:22'),
 (14, 29, 14, 'moto', 'MD', 'Haojin 150', 'AM4Z15L', 'Rojo', 1, '2026-12-10 19:59:22', '2026-12-10 19:59:22'),
 (15, 30, 15, 'moto', 'Toro', 'Tiger 200', 'AN2B84M', 'Negro', 1, '2026-12-10 19:59:22', '2026-12-10 19:59:22'),
-(16, 15, 16, 'moto', 'EK', 'Expres 150', 'ASD213', 'Roja', 1, '2026-12-10 22:20:12', '2026-12-11 20:32:24');
+(16, 15, 16, 'moto', 'EK', 'Expres 150', 'ASD213', 'Roja', 1, '2026-12-10 22:20:12', '2026-12-11 20:32:24'),
+(17, 15, 16, 'carro', 'Toyota', 'Corolla', 'ASDF1221', 'Plateado', 0, '2026-12-11 21:59:32', '2026-12-11 21:59:32');
 
 -- --------------------------------------------------------
 
@@ -214,13 +217,14 @@ CREATE TABLE IF NOT EXISTS `favorites` (
   PRIMARY KEY (`id`),
   KEY `id_product` (`id_product`),
   KEY `id_user` (`id_user`)
-) ENGINE=MyISAM AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `favorites`
 --
 
 INSERT INTO `favorites` (`id`, `id_product`, `id_user`) VALUES
+(13, 7, 12),
 (12, 1, 12);
 
 -- --------------------------------------------------------
@@ -308,7 +312,7 @@ CREATE TABLE IF NOT EXISTS `inventory_audit_log` (
   PRIMARY KEY (`log_id`),
   KEY `idx_entity` (`entity_type`,`entity_id`),
   KEY `fk_audit_user` (`user_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=24 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Volcado de datos para la tabla `inventory_audit_log`
@@ -335,7 +339,9 @@ INSERT INTO `inventory_audit_log` (`log_id`, `entity_type`, `entity_id`, `action
 (18, 'orders_clientes', 23, 'consume_bom', NULL, '{\"3\": 6, \"6\": 0.75, \"7\": 0.30000000000000004, \"8\": 0.09, \"9\": 3}', 12, '2026-12-11 19:20:20'),
 (19, 'orders_clientes', 24, 'consume_bom', NULL, '{\"3\": 4, \"6\": 0.5, \"7\": 0.2, \"8\": 0.06, \"9\": 2}', 12, '2026-12-11 19:49:57'),
 (20, 'orders_clientes', 25, 'consume_bom', NULL, '{\"3\": 6, \"6\": 0.75, \"7\": 0.30000000000000004, \"8\": 0.09, \"9\": 3}', 12, '2026-12-11 19:53:57'),
-(21, 'orders_clientes', 26, 'consume_bom', NULL, '{\"1\": 0.3, \"2\": 2, \"3\": 2, \"6\": 0.4, \"7\": 0.1, \"8\": 0.04, \"9\": 2}', 12, '2026-12-11 20:12:15');
+(21, 'orders_clientes', 26, 'consume_bom', NULL, '{\"1\": 0.3, \"2\": 2, \"3\": 2, \"6\": 0.4, \"7\": 0.1, \"8\": 0.04, \"9\": 2}', 12, '2026-12-11 20:12:15'),
+(22, 'orders_clientes', 27, 'consume_bom', NULL, '{\"1\": 0.8999999999999999, \"2\": 6, \"3\": 6, \"4\": 0.24, \"5\": 0.15000000000000002, \"8\": 0.12, \"9\": 3}', 12, '2026-12-11 22:02:00'),
+(23, 'orders_clientes', 34, 'consume_bom', NULL, '{\"1\": 1.4, \"2\": 8, \"3\": 8, \"4\": 0.36, \"5\": 0.22, \"8\": 0.16, \"9\": 6}', 12, '2026-12-12 02:45:35');
 
 -- --------------------------------------------------------
 
@@ -430,15 +436,15 @@ CREATE TABLE IF NOT EXISTS `inventory_items` (
 --
 
 INSERT INTO `inventory_items` (`item_id`, `nombre`, `descripcion`, `tipo`, `unit`, `stock_on_hand`, `stock_reserved`, `stock_min`, `stock_max`, `urgent_alert`, `active`, `created_at`, `updated_at`) VALUES
-(1, 'Carne de res', 'Materia prima principal para hamburguesas', 'ingrediente', 'kg', 4498.10, 300.00, 1000.00, 8000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
-(2, 'Pan brioche', 'Pan para hamburguesas', 'ingrediente', 'unid', 2190.00, 150.00, 1000.00, 6000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
-(3, 'Queso cheddar', 'Láminas de queso', 'ingrediente', 'unid', 1772.00, 80.00, 1000.00, 5000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
-(4, 'Tomate', 'Rodajas para preparación', 'ingrediente', 'kg', 1399.60, 40.00, 1000.00, 3000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 15:31:22'),
-(5, 'Lechuga', 'Hojas frescas', 'ingrediente', 'kg', 899.76, 20.00, 1000.00, 2500.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 15:31:22'),
+(1, 'Carne de res', 'Materia prima principal para hamburguesas', 'ingrediente', 'kg', 4495.80, 300.00, 1000.00, 8000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
+(2, 'Pan brioche', 'Pan para hamburguesas', 'ingrediente', 'unid', 2176.00, 150.00, 1000.00, 6000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
+(3, 'Queso cheddar', 'Láminas de queso', 'ingrediente', 'unid', 1758.00, 80.00, 1000.00, 5000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
+(4, 'Tomate', 'Rodajas para preparación', 'ingrediente', 'kg', 1399.00, 40.00, 1000.00, 3000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
+(5, 'Lechuga', 'Hojas frescas', 'ingrediente', 'kg', 899.39, 20.00, 1000.00, 2500.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
 (6, 'Papas fritas', 'Guarnición principal', 'ingrediente', 'kg', 3197.35, 200.00, 1000.00, 7000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
 (7, 'Aceite vegetal', 'Aceite de fritura', 'ingrediente', 'litro', 999.00, 0.00, 1000.00, 4000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
-(8, 'Salsa especial', 'Salsa de la casa', 'ingrediente', 'litro', 599.53, 0.00, 1000.00, 2000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
-(9, 'Empaques para hamburguesa', 'Caja o envoltura para entrega', 'instrumento', 'unid', 4981.00, 500.00, 1000.00, 15000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-11 20:12:15'),
+(8, 'Salsa especial', 'Salsa de la casa', 'ingrediente', 'litro', 599.25, 0.00, 1000.00, 2000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
+(9, 'Empaques para hamburguesa', 'Caja o envoltura para entrega', 'instrumento', 'unid', 4972.00, 500.00, 1000.00, 15000.00, 1, 1, '2026-07-21 17:52:54', '2026-12-12 02:45:34'),
 (10, 'Guantes desechables', 'Protección para manipulación', 'instrumento', 'caja', 300.00, 0.00, 1000.00, 3000.00, 1, 1, '2026-07-21 17:52:54', '2026-07-21 17:52:54'),
 (11, 'Cebolla', 'Cebolla picada para toppings', 'ingrediente', 'kg', 0.00, 0.00, 1000.00, 3000.00, 1, 1, '2026-08-26 14:51:39', '2026-08-26 14:51:39'),
 (12, 'QA UI Insumo temp', NULL, 'ingrediente', 'kg', 0.00, 0.00, 10.00, 1000.00, 1, 0, '2026-12-09 23:27:45', '2026-12-09 23:28:37'),
@@ -499,7 +505,7 @@ CREATE TABLE IF NOT EXISTS `inventory_movements` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`movement_id`),
   KEY `idx_item_date` (`item_id`,`created_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=61 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=75 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --
 -- Volcado de datos para la tabla `inventory_movements`
@@ -565,7 +571,21 @@ INSERT INTO `inventory_movements` (`movement_id`, `item_id`, `movement_type`, `q
 (57, 6, 'out', 0.40, 'order_cliente', 26, 'Descuento automático por orden pagada', 12, '2026-12-11 20:12:15'),
 (58, 7, 'out', 0.10, 'order_cliente', 26, 'Descuento automático por orden pagada', 12, '2026-12-11 20:12:15'),
 (59, 8, 'out', 0.04, 'order_cliente', 26, 'Descuento automático por orden pagada', 12, '2026-12-11 20:12:15'),
-(60, 9, 'out', 2.00, 'order_cliente', 26, 'Descuento automático por orden pagada', 12, '2026-12-11 20:12:15');
+(60, 9, 'out', 2.00, 'order_cliente', 26, 'Descuento automático por orden pagada', 12, '2026-12-11 20:12:15'),
+(61, 1, 'out', 0.90, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(62, 2, 'out', 6.00, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(63, 3, 'out', 6.00, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(64, 4, 'out', 0.24, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(65, 5, 'out', 0.15, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(66, 8, 'out', 0.12, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(67, 9, 'out', 3.00, 'order_cliente', 27, 'Descuento automático por orden pagada', 12, '2026-12-11 22:02:00'),
+(68, 1, 'out', 1.40, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(69, 2, 'out', 8.00, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(70, 3, 'out', 8.00, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(71, 4, 'out', 0.36, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(72, 5, 'out', 0.22, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(73, 8, 'out', 0.16, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:34'),
+(74, 9, 'out', 6.00, 'order_cliente', 34, 'Descuento automático por orden pagada', 12, '2026-12-12 02:45:35');
 
 -- --------------------------------------------------------
 
@@ -655,7 +675,7 @@ CREATE TABLE IF NOT EXISTS `invoices` (
   UNIQUE KEY `invoice_number` (`invoice_number`),
   UNIQUE KEY `control_number` (`control_number`),
   KEY `order_id` (`order_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=20 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `invoices`
@@ -671,14 +691,16 @@ INSERT INTO `invoices` (`invoice_id`, `invoice_number`, `control_number`, `order
 (7, 'FAC-2026-00016', 'CNT-00016', 16, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 9.50, 0.00, 0.00, 9.50, '2026-12-10 16:57:34', 'pagada', NULL, NULL),
 (8, 'FAC-2026-00017', 'CNT-00017', 17, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 9.50, 0.00, 0.00, 9.50, '2026-12-10 16:59:14', 'pagada', NULL, NULL),
 (9, 'FAC-2026-00018', 'CNT-00018', 18, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 9.50, 0.00, 0.00, 9.50, '2026-12-10 17:01:08', 'pagada', NULL, NULL),
-(10, 'FAC-2026-00019', 'CNT-00019', 19, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 13.75, 0.00, 0.00, 13.75, '2026-12-10 20:21:42', 'pagada', NULL, NULL),
+(10, 'FAC-2026-00019', 'CNT-00019', 19, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 13.75, 5.25, 0.00, 19.00, '2026-12-10 20:21:42', 'pagada', NULL, NULL),
 (11, 'FAC-2026-00020', 'CNT-00020', 20, 'Cliente Prueba', 'N/A', 'cliente.notif.1797001583@test.local', '04140000000', 'USD', NULL, 5.50, 0.00, 0.00, 5.50, '2026-12-11 11:07:13', 'pagada', NULL, NULL),
 (12, 'FAC-2026-00021', 'CNT-00021', 21, 'Cliente UI', 'N/A', 'cliente.ui.1797003081@test.local', '04140000002', 'USD', NULL, 2.75, 0.00, 0.00, 2.75, '2026-12-11 11:31:22', 'pagada', NULL, NULL),
 (13, 'FAC-2026-00022', 'CNT-00022', 22, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 4.00, 0.00, 0.00, 4.00, '2026-12-11 15:19:54', 'pagada', NULL, NULL),
 (14, 'FAC-2026-00023', 'CNT-00023', 23, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 28.50, 0.00, 0.00, 28.50, '2026-12-11 15:20:20', 'pagada', NULL, NULL),
 (15, 'FAC-2026-00024', 'CNT-00024', 24, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 19.00, 0.00, 0.00, 19.00, '2026-12-11 15:49:57', 'pagada', NULL, NULL),
 (16, 'FAC-2026-00025', 'CNT-00025', 25, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 28.50, 2.00, 0.00, 30.50, '2026-12-11 15:53:57', 'pagada', NULL, NULL),
-(17, 'FAC-2026-00026', 'CNT-00026', 26, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 23.68, 76.00, 0.00, 99.68, '2026-12-11 16:12:15', 'pagada', NULL, NULL);
+(17, 'FAC-2026-00026', 'CNT-00026', 26, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 23.68, 76.00, 0.00, 99.68, '2026-12-11 16:12:15', 'pagada', NULL, NULL),
+(18, 'FAC-2026-00027', 'CNT-00027', 27, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 0.00, 2.75, 0.00, 2.75, '2026-12-11 18:02:00', 'pagada', NULL, NULL),
+(19, 'FAC-2026-00034', 'CNT-00034', 34, 'Juan De abreu', 'N/A', 'juancliente@gmail.com', '+58 4144145969', 'USD', NULL, 11.00, 74.75, 0.00, 85.75, '2026-12-11 22:45:34', 'pagada', NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -733,7 +755,7 @@ CREATE TABLE IF NOT EXISTS `orders_clientes` (
   KEY `idx_orders_clientes_driver_user` (`driver_user_id`),
   KEY `idx_orders_clientes_driver_vehicle` (`driver_vehicle_id`),
   KEY `idx_orders_clientes_client_delivery` (`user_id`,`client_delivery_status`)
-) ENGINE=InnoDB AUTO_INCREMENT=27 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=35 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `orders_clientes`
@@ -743,26 +765,28 @@ INSERT INTO `orders_clientes` (`order_id`, `user_id`, `address_id`, `delivery_ad
 (1, 1, 1, 'Calle D, Manzana F, Urb. La Esmeralda', 'Casa de portón blanco frente al parque, tiene un árbol de mango afuera.', 10.24351200, -67.95421000, NULL, 1, 'ORD-C-0001', 'income', 'pagada', 'USD', 'pagomovil', 22.00, 3.52, 0.00, 0.00, 25.52, '2026-05-01 14:15:00', '2026-12-10 19:59:22', 'cocinado', '2026-07-26 22:04:39', 13, 16, 1, '2026-07-26 22:05:00', NULL, 'pendiente', NULL, NULL, NULL, '2026-07-26 22:04:22', 0),
 (2, 2, 2, 'Av. Principal, Conjunto Residencial El Remanso', 'Edificio A, Piso 3, Apto 3-B. Tocar intercomunicador #32.', 10.25100200, -67.94880100, NULL, 2, 'ORD-C-0002', 'income', 'pendiente', 'VES', 'efectivo', 450.00, 72.00, 0.00, 0.00, 522.00, '2026-05-02 15:20:00', '2026-12-10 19:59:22', 'pendiente', NULL, NULL, 17, 2, '2026-05-02 15:25:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (3, 3, 3, 'Vereda 8, Urb. Los Jarales', 'Casa color azul, rejas negras. Al lado de la bodega.', 10.22984500, -67.96123400, NULL, 3, 'ORD-C-0003', 'income', 'pagada', 'USD', 'zelle', 18.00, 2.88, 0.00, 0.00, 20.88, '2026-05-03 18:05:00', '2026-12-10 19:59:22', 'cocinado', '2026-07-26 22:37:49', 13, 18, 3, '2026-07-26 22:38:00', NULL, 'pendiente', NULL, NULL, NULL, '2026-07-26 22:37:32', 0),
-(4, 4, 4, 'Av. Don Julio Centeno, CC Fin de Siglo', 'Entregar en la entrada principal del banco, llamar al llegar.', 10.23567800, -67.95912300, NULL, 4, 'ORD-C-0004', 'income', 'pagada', 'VES', 'tarjeta', 980.00, 156.80, 25.00, 0.00, 1111.80, '2026-05-04 13:30:00', '2026-12-10 19:59:22', 'pendiente', NULL, NULL, 19, 4, '2026-07-27 02:05:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
+(4, 4, 4, 'Av. Don Julio Centeno, CC Fin de Siglo', 'Entregar en la entrada principal del banco, llamar al llegar.', 10.23567800, -67.95912300, NULL, 4, 'ORD-C-0004', 'income', 'pagada', 'VES', 'tarjeta', 980.00, 156.80, 25.00, 0.00, 1111.80, '2026-05-04 13:30:00', '2026-12-12 02:12:18', 'cocinado', '2026-12-11 22:08:25', 13, 19, 4, '2026-07-27 02:05:00', NULL, 'confirmada', NULL, NULL, NULL, '2026-12-11 22:08:23', 0),
 (5, 5, 5, 'Av. Andrés Eloy Blanco, Res. Laste', 'Dejar en vigilancia. Decir que es para la familia Rodríguez.', 10.21567800, -68.00123400, NULL, 5, 'ORD-C-0005', 'income', 'rechazada', 'USD', 'paypal', 12.50, 2.00, 0.00, 0.00, 14.50, '2026-05-05 21:40:00', '2026-12-10 19:59:22', 'pendiente', NULL, NULL, 21, 6, '2026-05-05 21:45:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (6, 6, 6, 'Calle 140, Urb. El Morro II', 'Casa de esquina color beige. Cuidado con el perro.', 10.23123400, -67.95111100, NULL, NULL, 'ORD-C-0006', 'income', 'pagada', 'USD', 'pagomovil', 17.00, 2.72, 0.00, 0.00, 19.72, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 21, 6, '2026-08-10 13:15:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (7, 7, 7, 'Calle Los Pinos, Res. Monteserino 12', 'Torre B, Planta Baja. El timbre no sirve, por favor llamar.', 10.23890100, -67.95678900, NULL, NULL, 'ORD-C-0007', 'income', 'pagada', 'USD', 'zelle', 25.50, 4.08, 0.00, 0.00, 29.58, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 22, 7, '2026-08-11 19:10:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (8, 8, 8, 'Calle 90, Res. Portales de Shalimar', 'Entregar al guardia de seguridad en la garita.', 10.22234500, -68.01234500, NULL, NULL, 'ORD-C-0008', 'income', 'pagada', 'VES', 'pagomovil', 840.00, 134.40, 0.00, 0.00, 974.40, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'cocinado', NULL, 13, 23, 8, '2026-08-12 20:05:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (9, 9, 9, 'Av. Universidad, Campus UJAP', 'Entregar en la entrada peatonal frente al estacionamiento.', 10.24890000, -67.94560000, NULL, NULL, 'ORD-C-0009', 'income', 'pagada', 'USD', 'efectivo', 11.00, 1.76, 0.00, 0.00, 12.76, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 24, 9, '2026-08-13 12:40:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (10, 10, 10, 'Calle Real de Campo Solo', 'Casa amarilla de dos pisos, puerta de madera.', 10.25567800, -67.96543200, NULL, NULL, 'ORD-C-0010', 'income', 'pagada', 'USD', 'pagomovil', 14.00, 2.24, 0.00, 0.00, 16.24, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 26, 11, '2026-08-14 18:20:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
-(11, 12, 1, 'Calle D, Manzana F, Urb. La Esmeralda', 'Portón gris, tocar timbre dos veces.', 10.24351200, -67.95421000, NULL, NULL, 'ORD-C-0011', 'income', 'pagada', 'USD', 'zelle', 23.00, 3.68, 0.00, 0.00, 26.68, '2026-12-10 19:59:22', '2026-12-10 21:05:43', 'pendiente', NULL, NULL, 27, 12, '2026-08-15 21:00:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
+(11, 12, 1, 'Calle D, Manzana F, Urb. La Esmeralda', 'Portón gris, tocar timbre dos veces.', 10.24351200, -67.95421000, NULL, NULL, 'ORD-C-0011', 'income', 'pagada', 'USD', 'zelle', 23.00, 3.68, 0.00, 0.00, 26.68, '2026-12-10 19:59:22', '2026-12-12 02:30:36', 'cocinado', '2026-12-11 22:30:36', 13, 27, 12, '2026-08-15 21:00:00', NULL, 'pendiente', NULL, NULL, NULL, '2026-12-11 22:30:27', 0),
 (12, 1, 1, 'Calle D, Manzana F, Urb. La Esmeralda', 'Entregar en la terraza lateral.', 10.24351200, -67.95421000, NULL, NULL, 'ORD-C-0012', 'income', 'pagada', 'USD', 'efectivo', 18.00, 2.88, 0.00, 0.00, 20.88, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 28, 13, '2026-08-16 14:15:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (13, 2, 2, 'Av. Principal, Conjunto Residencial El Remanso', 'Edificio A, Piso 3, Apto 3-B.', 10.25100200, -67.94880100, NULL, NULL, 'ORD-C-0013', 'income', 'pendiente', 'VES', 'efectivo', 520.00, 83.20, 0.00, 0.00, 603.20, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'pendiente', NULL, NULL, 29, 14, '2026-08-17 19:50:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (14, 3, 3, 'Vereda 8, Urb. Los Jarales', 'Casa color azul, rejas negras.', 10.22984500, -67.96123400, NULL, NULL, 'ORD-C-0014', 'income', 'pagada', 'USD', 'pagomovil', 9.50, 1.52, 0.00, 0.00, 11.02, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 16, 1, '2026-08-18 13:05:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (15, 4, 4, 'Av. Don Julio Centeno, CC Fin de Siglo', 'Llamar al llegar a la entrada principal.', 10.23567800, -67.95912300, NULL, NULL, 'ORD-C-0015', 'income', 'pagada', 'USD', 'tarjeta', 16.00, 2.56, 0.00, 0.00, 18.56, '2026-12-10 19:59:22', '2026-12-10 19:59:22', 'entregado', NULL, 13, 19, 4, '2026-08-19 20:30:00', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (18, 12, 13, 'Urbanización Quintas de Flor Amarillo, Urbanización Industrial El Recreo, Flor Amarillo, Parroquia Rafael Urdaneta, Municipio Valencia, Estado Carabobo, 2003, Venezuela', NULL, 10.13856440, -67.94862300, NULL, 9, 'ORD-C-20261210210108-339', 'income', 'pagada', 'USD', 'pagado', 9.50, 0.00, 0.00, 0.00, 9.50, '2026-12-10 21:01:08', '2026-12-10 23:46:20', 'entregado', '2026-12-10 17:06:04', 13, 15, 16, '2026-12-10 18:20:17', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
-(19, 12, 13, 'Urbanización Quintas de Flor Amarillo, Urbanización Industrial El Recreo, Flor Amarillo, Parroquia Rafael Urdaneta, Municipio Valencia, Estado Carabobo, 2003, Venezuela', NULL, 10.13841377, -67.94854284, NULL, 10, 'ORD-C-20261211002142-540', 'income', 'pagada', 'USD', 'pagado', 13.75, 0.00, 0.00, 0.00, 13.75, '2026-12-11 00:21:42', '2026-12-11 00:21:42', 'pendiente', NULL, NULL, NULL, NULL, NULL, NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
+(19, 12, 13, 'Urbanización Quintas de Flor Amarillo, Urbanización Industrial El Recreo, Flor Amarillo, Parroquia Rafael Urdaneta, Municipio Valencia, Estado Carabobo, 2003, Venezuela', NULL, 10.13841377, -67.94854284, 9.94, 10, 'ORD-C-20261211002142-540', 'income', 'pagada', 'USD', 'pagado', 13.75, 0.00, 0.00, 5.25, 19.00, '2026-12-11 00:21:42', '2026-12-12 02:44:58', 'entregado', '2026-12-11 22:38:40', 13, 15, 16, '2026-12-11 22:43:39', NULL, 'confirmada', '2026-12-11 22:44:58', NULL, NULL, NULL, 0),
 (20, 31, 14, 'Calle Prueba 123', 'Prueba notificaciones', 10.24350000, -67.95420000, NULL, 11, 'ORD-C-20261211150713-290', 'income', 'pagada', 'USD', 'pagado', 5.50, 0.00, 0.00, 0.00, 5.50, '2026-12-11 15:07:13', '2026-12-11 15:09:09', 'entregado', '2026-12-11 11:07:48', NULL, NULL, NULL, NULL, '2026-12-11 11:08:03', 'confirmada', '2026-12-11 11:09:09', NULL, NULL, NULL, 0),
 (21, 33, 15, 'Calle UI 123', 'Prueba UI', 10.24350000, -67.95420000, NULL, 12, 'ORD-C-20261211153122-239', 'income', 'pagada', 'USD', 'pagado', 2.75, 0.00, 0.00, 0.00, 2.75, '2026-12-11 15:31:22', '2026-12-11 20:58:11', 'entregado', NULL, NULL, 15, 16, '2026-12-11 16:38:07', NULL, 'pendiente', NULL, NULL, NULL, NULL, 0),
 (23, 12, 17, 'Avenida Francisco Lazo Martí, Colinas de Santa Mónica, Santa Mónica, Los Rosales, Caracas, Parroquia San Pedro, Municipio Libertador, Distrito Metropolitano de Caracas, Distrito Capital, 1041, Venezuela', NULL, 10.47179506, -66.89013367, NULL, 14, 'ORD-C-20261211192020-498', 'income', 'pagada', 'USD', 'pagado', 28.50, 0.00, 0.00, 0.00, 28.50, '2026-12-11 19:20:20', '2026-12-11 19:48:16', 'entregado', '2026-12-11 15:21:02', 13, 15, 16, '2026-12-11 15:21:20', NULL, 'confirmada', '2026-12-11 15:48:16', NULL, NULL, '2026-12-11 15:20:51', 0),
 (24, 12, 18, 'Avenida Principal La Vivienda, La Vivienda Popular, Sector Antonieta de Celli, Los Guayos, Parroquia Los Guayos, Municipio Los Guayos, Estado Carabobo, 2011, Venezuela', NULL, 10.17802781, -67.93545625, NULL, 15, 'ORD-C-20261211194957-306', 'income', 'pagada', 'USD', 'pagado', 19.00, 0.00, 0.00, 0.00, 19.00, '2026-12-11 19:49:57', '2026-12-11 19:53:30', 'entregado', NULL, NULL, 15, 16, '2026-12-11 15:53:21', NULL, 'confirmada', '2026-12-11 15:53:30', NULL, NULL, NULL, 0),
 (25, 12, 19, 'calle colombia, San Blas, Valencia, Parroquia San Blas, Municipio Valencia, Estado Carabobo, 2001, Venezuela', NULL, 10.18702996, -67.98396119, 2.77, 16, 'ORD-C-20261211195357-184', 'income', 'pagada', 'USD', 'pagado', 28.50, 0.00, 0.00, 2.00, 30.50, '2026-12-11 19:53:57', '2026-12-11 21:15:57', 'entregado', NULL, NULL, 15, 16, '2026-12-11 17:06:51', NULL, 'confirmada', '2026-12-11 17:15:57', NULL, NULL, NULL, 0),
-(26, 12, 20, 'Avenida Santa Ana, Sector Bello Campo, Barrio La Cruz, Caracas, Municipio Chacao, Distrito Metropolitano de Caracas, Estado Miranda, 1060, Venezuela', NULL, 10.49220048, -66.85137813, 167.19, 17, 'ORD-C-20261211201215-699', 'income', 'pagada', 'USD', 'pagado', 23.68, 0.00, 0.00, 76.00, 99.68, '2026-12-11 20:12:15', '2026-12-11 20:12:54', 'entregado', NULL, NULL, 15, 16, '2026-12-11 16:12:22', NULL, 'confirmada', '2026-12-11 16:12:54', NULL, NULL, NULL, 0);
+(26, 12, 20, 'Avenida Santa Ana, Sector Bello Campo, Barrio La Cruz, Caracas, Municipio Chacao, Distrito Metropolitano de Caracas, Estado Miranda, 1060, Venezuela', NULL, 10.49220048, -66.85137813, 167.19, 17, 'ORD-C-20261211201215-699', 'income', 'pagada', 'USD', 'pagado', 23.68, 0.00, 0.00, 76.00, 99.68, '2026-12-11 20:12:15', '2026-12-11 20:12:54', 'entregado', NULL, NULL, 15, 16, '2026-12-11 16:12:22', NULL, 'confirmada', '2026-12-11 16:12:54', NULL, NULL, NULL, 0),
+(27, 12, 21, 'Avenida San Juan, Barrio Ambrosio Plaza, Barrio Ruiz Pineda II, Valencia, Parroquia Miguel Peña, Municipio Valencia, Estado Carabobo, 2001, Venezuela', 'bajo tu culo', 10.15308411, -68.00860948, 4.30, 18, 'ORD-C-20261211220200-282', 'income', 'pagada', 'USD', 'pagado', 0.00, 0.00, 0.00, 2.75, 2.75, '2026-12-11 22:02:00', '2026-12-11 22:31:34', 'entregado', NULL, NULL, 15, 16, '2026-12-11 18:03:26', NULL, 'confirmada', '2026-12-11 18:31:34', NULL, NULL, NULL, 0),
+(34, 12, 22, 'Calle C, Caracas, Residencias Valle Arriba Golf, Los Campitos, Santa Fe, Parroquia Nuestra Señora del Rosario, Municipio Baruta, Distrito Metropolitano de Caracas, Estado Miranda, 1080, Venezuela', NULL, 10.46890643, -66.86681872, 164.26, 19, 'ORD-C-20261212024534-383', 'income', 'pagada', 'USD', 'pagado', 11.00, 0.00, 0.00, 74.75, 85.75, '2026-12-12 02:45:34', '2026-12-12 02:46:44', 'entregado', '2026-12-11 22:46:13', 13, 15, 16, '2026-12-11 22:46:32', NULL, 'confirmada', '2026-12-11 22:46:44', NULL, NULL, '2026-12-11 22:45:57', 0);
 
 -- --------------------------------------------------------
 
@@ -817,7 +841,7 @@ CREATE TABLE IF NOT EXISTS `order_alerts` (
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `seen` int NOT NULL,
   PRIMARY KEY (`alert_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=MyISAM AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `order_alerts`
@@ -829,7 +853,13 @@ INSERT INTO `order_alerts` (`alert_id`, `order_id`, `user_id`, `message`, `creat
 (3, 18, 12, 'su orden ya esta en cocina', '2026-12-10 21:05:50', 0),
 (4, 18, 12, 'su orden esta lista', '2026-12-10 21:06:04', 0),
 (5, 23, 12, 'su orden ya esta en cocina', '2026-12-11 19:20:51', 0),
-(6, 23, 12, 'su orden esta lista', '2026-12-11 19:21:02', 0);
+(6, 23, 12, 'su orden esta lista', '2026-12-11 19:21:02', 0),
+(7, 4, 4, 'su orden ya esta en cocina', '2026-12-12 02:08:23', 0),
+(8, 4, 4, 'su orden esta lista', '2026-12-12 02:08:25', 0),
+(9, 11, 12, 'su orden ya esta en cocina', '2026-12-12 02:30:27', 0),
+(10, 11, 12, 'su orden esta lista', '2026-12-12 02:30:36', 0),
+(11, 34, 12, 'su orden ya esta en cocina', '2026-12-12 02:45:57', 0),
+(12, 34, 12, 'su orden esta lista', '2026-12-12 02:46:13', 0);
 
 -- --------------------------------------------------------
 
@@ -851,7 +881,7 @@ CREATE TABLE IF NOT EXISTS `order_items_clientes` (
   PRIMARY KEY (`order_item_id`),
   KEY `idx_order` (`order_id`),
   KEY `idx_product` (`product_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=25 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `order_items_clientes`
@@ -875,7 +905,10 @@ INSERT INTO `order_items_clientes` (`order_item_id`, `order_id`, `product_id`, `
 (18, 23, 9, 'Salchipapa Especial', 3, 9.50, 9.50, 0.00, 28.50),
 (19, 24, 9, 'Salchipapa Especial', 2, 9.50, 9.50, 0.00, 19.00),
 (20, 25, 9, 'Salchipapa Especial', 3, 9.50, 9.50, 0.00, 28.50),
-(21, 26, 6, 'Combo Ejecutivo Burguer', 2, 11.84, 16.00, 26.00, 23.68);
+(21, 26, 6, 'Combo Ejecutivo Burguer', 2, 11.84, 16.00, 26.00, 23.68),
+(22, 27, 7, 'The Monster Burguer', 3, 0.00, 14.00, 100.00, 0.00),
+(23, 34, 1, 'Arepa Pabellón', 4, 2.75, 5.50, 50.00, 11.00),
+(24, 34, 7, 'The Monster Burguer', 2, 0.00, 14.00, 100.00, 0.00);
 
 -- --------------------------------------------------------
 
@@ -895,7 +928,7 @@ CREATE TABLE IF NOT EXISTS `order_notifications` (
   PRIMARY KEY (`notification_id`),
   UNIQUE KEY `uq_order_event` (`order_id`,`type`),
   KEY `idx_user_read` (`user_id`,`is_read`,`created_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=50 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=98 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `order_notifications`
@@ -910,10 +943,16 @@ INSERT INTO `order_notifications` (`notification_id`, `order_id`, `user_id`, `me
 (39, 21, 33, 'Un repartidor tomó tu pedido ORD-C-20261211153122-239.', 'driver_assigned', 0, '2026-12-11 16:38:07'),
 (41, 21, 33, 'Tu pedido ORD-C-20261211153122-239 salió de cocina.', 'kitchen_completed', 0, '2026-12-11 16:58:11'),
 (43, 21, 33, 'El Uber marcó como entregado tu pedido ORD-C-20261211153122-239. Confirma si lo recibiste.', 'delivery_pending_confirm', 0, '2026-12-11 16:58:11'),
-(44, 25, 12, 'Un repartidor tomó tu pedido ORD-C-20261211195357-184.', 'driver_assigned', 1, '2026-12-11 17:06:51'),
-(45, 25, 12, 'Tu pedido ORD-C-20261211195357-184 entró en cocina.', 'kitchen_accepted', 0, '2026-12-11 17:15:53'),
-(46, 25, 12, 'Tu pedido ORD-C-20261211195357-184 salió de cocina.', 'kitchen_completed', 0, '2026-12-11 17:15:53'),
-(48, 25, 12, 'El Uber marcó como entregado tu pedido ORD-C-20261211195357-184. Confirma si lo recibiste.', 'delivery_pending_confirm', 1, '2026-12-11 17:15:53');
+(56, 4, 4, 'Tu pedido ORD-C-0004 entró en cocina.', 'kitchen_accepted', 0, '2026-12-11 22:08:23'),
+(57, 4, 4, 'Un repartidor tomó tu pedido ORD-C-0004.', 'driver_assigned', 0, '2026-12-11 22:08:23'),
+(59, 4, 4, 'Tu pedido ORD-C-0004 salió de cocina.', 'kitchen_completed', 0, '2026-12-11 22:08:25'),
+(61, 32, 12, 'Tu pedido ORD-T-041367-E entró en cocina.', 'kitchen_accepted', 0, '2026-12-11 22:10:06'),
+(62, 32, 12, 'Tu pedido ORD-T-041367-E salió de cocina.', 'kitchen_completed', 0, '2026-12-11 22:10:06'),
+(63, 32, 12, 'Un repartidor tomó tu pedido ORD-T-041367-E.', 'driver_assigned', 0, '2026-12-11 22:10:06'),
+(64, 32, 12, 'El Uber marcó como entregado tu pedido ORD-T-041367-E. Confirma si lo recibiste.', 'delivery_pending_confirm', 0, '2026-12-11 22:10:06'),
+(65, 31, 12, 'Tu pedido ORD-T-041367-D entró en cocina.', 'kitchen_accepted', 0, '2026-12-11 22:11:22'),
+(66, 31, 12, 'Tu pedido ORD-T-041367-D salió de cocina.', 'kitchen_completed', 0, '2026-12-11 22:11:22'),
+(67, 31, 12, 'Un repartidor tomó tu pedido ORD-T-041367-D.', 'driver_assigned', 0, '2026-12-11 22:11:22');
 
 -- --------------------------------------------------------
 
@@ -941,7 +980,7 @@ CREATE TABLE IF NOT EXISTS `payments_personal` (
   UNIQUE KEY `uq_payment_order_driver` (`order_id`,`driver_user_id`,`payment_type`),
   KEY `idx_employee` (`employee_cedula`),
   KEY `idx_paid_at` (`paid_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_spanish2_ci;
 
 --
 -- Volcado de datos para la tabla `payments_personal`
@@ -954,7 +993,10 @@ INSERT INTO `payments_personal` (`payment_id`, `employee_name`, `employee_cedula
 (4, 'Ana López', 'V-55667788', NULL, NULL, 'Atención al cliente', 'comision', 'pagada', 'VES', 'pago movil', 850.00, 'Comisión por ventas', '2026-05-06 09:00:00', '2026-05-11 15:19:58'),
 (5, 'Luis Torres', 'V-99887766', NULL, NULL, 'Supervisor', 'utilidades', 'anulada', 'USD', 'transferencia', 300.00, 'Pago anulado por corrección', NULL, '2026-05-11 15:19:58'),
 (6, 'juan uber de abreu', NULL, 26, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 76.00, 'Pago por entrega confirmada del pedido ORD-C-20261211201215-699 (167.19 km)', '2026-12-11 16:12:54', '2026-12-11 20:12:54'),
-(7, 'juan uber de abreu', NULL, 25, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 2.00, 'Pago por entrega confirmada del pedido ORD-C-20261211195357-184 (2.77 km)', '2026-12-11 17:15:57', '2026-12-11 21:15:57');
+(7, 'juan uber de abreu', NULL, 25, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 2.00, 'Pago por entrega confirmada del pedido ORD-C-20261211195357-184 (2.77 km)', '2026-12-11 17:15:57', '2026-12-11 21:15:57'),
+(8, 'juan uber de abreu', NULL, 27, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 2.75, 'Pago por entrega confirmada del pedido ORD-C-20261211220200-282 (4.30 km)', '2026-12-11 18:31:34', '2026-12-11 22:31:34'),
+(9, 'juan uber de abreu', NULL, 19, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 5.25, 'Pago por entrega confirmada del pedido ORD-C-20261211002142-540 (9.94 km)', '2026-12-11 22:44:58', '2026-12-12 02:44:58'),
+(10, 'juan uber de abreu', NULL, 34, 15, 'Delivery', 'comision', 'pagada', 'USD', 'sistema_entrega', 74.75, 'Pago por entrega confirmada del pedido ORD-C-20261212024534-383 (164.26 km)', '2026-12-11 22:46:44', '2026-12-12 02:46:44');
 
 -- --------------------------------------------------------
 
@@ -1256,7 +1298,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `rol` int NOT NULL DEFAULT '1',
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `email` (`email`)
-) ENGINE=InnoDB AUTO_INCREMENT=34 DEFAULT CHARSET=utf8mb3;
+) ENGINE=InnoDB AUTO_INCREMENT=35 DEFAULT CHARSET=utf8mb3;
 
 --
 -- Volcado de datos para la tabla `users`

@@ -34,6 +34,60 @@ import { Input } from "@/Components/ui/input";
 
 const FALLBACK_RATE = 900;
 
+const PAID_STATUSES = new Set(["pagada", "pagado", "paid", "aprobada", "aprobado"]);
+const COOKED_STATUSES = new Set([
+  "cocinado",
+  "cocinada",
+  "listo",
+  "lista",
+  "listo para entrega",
+  "lista para entrega",
+  "terminado",
+  "terminada",
+  "completado",
+  "completada",
+]);
+const CLOSED_KITCHEN_STATUSES = new Set(["entregado", "entregada", "cancelado", "cancelada"]);
+
+const normalizeStatus = (value) => String(value || "").trim().toLowerCase();
+
+const isOrderPaid = (order) => PAID_STATUSES.has(normalizeStatus(order?.payment_status));
+
+const isOrderCooked = (order) => {
+  const status = normalizeStatus(order?.kitchen_status);
+  return (
+    COOKED_STATUSES.has(status) ||
+    Boolean(order?.cooked_at) ||
+    Boolean(order?.is_cooked)
+  );
+};
+
+const hasAssignedDriver = (order) => {
+  const raw = order?.driver_user_id;
+  if (raw === null || raw === undefined || String(raw).trim() === "") return false;
+  return Number(raw) > 0;
+};
+
+const extractOrderUnits = (order) => {
+  const candidates = [
+    order?.total_items,
+    order?.items_count,
+    order?.total_units,
+    order?.units_count,
+    order?.quantity,
+  ];
+  for (const val of candidates) {
+    if (val !== null && val !== undefined && String(val).trim() !== "") {
+      const num = Number(val);
+      if (Number.isFinite(num) && num >= 0) return num;
+    }
+  }
+  if (Array.isArray(order?.items)) {
+    return order.items.reduce((acc, item) => acc + Number(item?.quantity || 0), 0);
+  }
+  return 0;
+};
+
 const fetchBcvRate = async () => {
   const res = await fetch(`${API_BASE_URL}/bcv_rate`, { credentials: "include" });
   if (!res.ok) throw new Error(`BCV API HTTP ${res.status}`);
@@ -44,7 +98,9 @@ const fetchBcvRate = async () => {
 
 const normalizeCurrency = (rawCurrency) => {
   const val = String(rawCurrency || "USD").trim().toUpperCase();
-  if (["VES", "BS", "BS.", "VEF", "BOLIVAR", "BOLIVARES", "BOLÍVAR", "BOLÍVARES"].includes(val)) {
+  if (
+    ["VES", "BS", "BS.", "VEF", "BOLIVAR", "BOLIVARES", "BOLÍVAR", "BOLÍVARES"].includes(val)
+  ) {
     return "VES";
   }
   return "USD";
@@ -90,14 +146,13 @@ const PedidosPorEntregar = () => {
   const isDriver = role === 1;
 
   const containerRef = useRef(null);
-  const resizeTimerRef = useRef(null);
-  const lastSizeRef = useRef({ width: 0, height: 0 });
 
   const [bcvRate, setBcvRate] = useState(null);
   const [orders, setOrders] = useState([]);
   const [hasVehicle, setHasVehicle] = useState(true);
   const [loading, setLoading] = useState(isDriver);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState("");
 
@@ -112,47 +167,21 @@ const PedidosPorEntregar = () => {
   }, []);
 
   useEffect(() => {
+    let active = true;
     fetchBcvRate()
-      .then((rate) => setBcvRate(rate))
-      .catch(() => setBcvRate(null));
+      .then((rate) => {
+        if (active) setBcvRate(rate);
+      })
+      .catch(() => {
+        if (active) setBcvRate(null);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
     if (!isDriver) return undefined;
-
-    const scheduleDimensionSync = (width, height) => {
-      const w = Math.round(width);
-      const h = Math.round(height);
-      if (w === lastSizeRef.current.width && h === lastSizeRef.current.height) {
-        return;
-      }
-      lastSizeRef.current = { width: w, height: h };
-      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
-      resizeTimerRef.current = setTimeout(() => {
-        triggerRefresh();
-      }, 120);
-    };
-
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-              scheduleDimensionSync(
-                entry.contentRect.width,
-                entry.contentRect.height
-              );
-            }
-          })
-        : null;
-
-    if (observer && containerRef.current) {
-      observer.observe(containerRef.current);
-    }
-
-    const onWindowResize = () => {
-      scheduleDimensionSync(window.innerWidth, window.innerHeight);
-    };
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -160,13 +189,8 @@ const PedidosPorEntregar = () => {
       }
     };
 
-    window.addEventListener("resize", onWindowResize);
     document.addEventListener("visibilitychange", onVisibilityChange);
-
     return () => {
-      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
-      observer?.disconnect();
-      window.removeEventListener("resize", onWindowResize);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [isDriver, triggerRefresh]);
@@ -182,36 +206,51 @@ const PedidosPorEntregar = () => {
     const controller = new AbortController();
 
     const load = async () => {
+      setActionError("");
       try {
-        const [ordersRes, driverRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/orders_clientes`, { signal: controller.signal }),
-          fetch(`${API_BASE_URL}/drivers?driver_user_id=${driverUserId}`, {
-            signal: controller.signal,
-          }),
-        ]);
-
+        const ordersRes = await fetch(`${API_BASE_URL}/orders_clientes`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
         const ordersData = await ordersRes.json().catch(() => null);
-        const driverData = await driverRes.json().catch(() => null);
 
         if (!ordersRes.ok) {
-          throw new Error(ordersData?.error || "No se pudieron cargar los pedidos por entregar");
+          throw new Error(
+            ordersData?.error || "No se pudieron cargar los pedidos por entregar"
+          );
         }
 
-        if (driverRes.ok && driverData?.success) {
-          setHasVehicle(Boolean(driverData.data?.has_vehicle || driverData.data?.vehicle_id));
+        // Consulta de vehículo de forma independiente para no bloquear el listado de órdenes
+        try {
+          const driverRes = await fetch(
+            `${API_BASE_URL}/drivers?driver_user_id=${driverUserId}`,
+            {
+              credentials: "include",
+              signal: controller.signal,
+            }
+          );
+          const driverData = await driverRes.json().catch(() => null);
+          if (driverRes.ok && driverData?.success) {
+            setHasVehicle(
+              Boolean(driverData.data?.has_vehicle || driverData.data?.vehicle_id)
+            );
+          }
+        } catch {
+          // Si falla la consulta auxiliar de vehículo, se mantiene el estado actual
         }
 
         const list = Array.isArray(ordersData)
           ? ordersData
           : Array.isArray(ordersData?.data)
             ? ordersData.data
-            : [];
+            : Array.isArray(ordersData?.orders)
+              ? ordersData.orders
+              : [];
 
         const activeAssigned = list.find(
           (order) =>
-            Number(order.driver_user_id || 0) === driverUserId &&
-            order.kitchen_status !== "entregado" &&
-            order.kitchen_status !== "cancelado"
+            Number(order?.driver_user_id || 0) === driverUserId &&
+            !CLOSED_KITCHEN_STATUSES.has(normalizeStatus(order?.kitchen_status))
         );
 
         if (activeAssigned) {
@@ -219,15 +258,17 @@ const PedidosPorEntregar = () => {
           return;
         }
 
-        const unassignedOrders = list.filter(
-          (order) =>
-            order.payment_status === "pagada" &&
-            !order.driver_user_id &&
-            order.kitchen_status !== "entregado" &&
-            order.kitchen_status !== "cancelado"
-        );
+        const readyOrders = list.filter((order) => {
+          const kitchenStatus = normalizeStatus(order?.kitchen_status);
+          return (
+            isOrderPaid(order) &&
+            isOrderCooked(order) &&
+            !hasAssignedDriver(order) &&
+            !CLOSED_KITCHEN_STATUSES.has(kitchenStatus)
+          );
+        });
 
-        setOrders(unassignedOrders);
+        setOrders(readyOrders);
         setError("");
       } catch (err) {
         if (err.name === "AbortError") return;
@@ -245,6 +286,7 @@ const PedidosPorEntregar = () => {
   const reload = () => {
     setLoading(true);
     setError("");
+    setActionError("");
     setReloadKey((key) => key + 1);
   };
 
@@ -252,11 +294,13 @@ const PedidosPorEntregar = () => {
     setSelectedOrder(order);
     setSelectedItems([]);
     setDetailError("");
+    setActionError("");
     setDetailLoading(true);
 
     try {
       const response = await fetch(
-        `${API_BASE_URL}/order_items_clientes?order_id=${order.order_id}`
+        `${API_BASE_URL}/order_items_clientes?order_id=${order.order_id}`,
+        { credentials: "include" }
       );
       const data = await response.json().catch(() => null);
       if (!response.ok) {
@@ -287,15 +331,17 @@ const PedidosPorEntregar = () => {
   const handleTakeOrder = async (order) => {
     if (!order?.order_id || assigning) return;
     if (!hasVehicle) {
-      alert("Debes tener un vehículo activo registrado para tomar un pedido.");
+      setActionError("Debes tener un vehículo activo registrado para tomar un pedido.");
       return;
     }
 
     setAssigning(true);
+    setActionError("");
     try {
       const response = await fetch(`${API_BASE_URL}/drivers`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           order_id: order.order_id,
           driver_user_id: driverUserId,
@@ -309,7 +355,7 @@ const PedidosPorEntregar = () => {
       closeDetail();
       navigate("/dashboard/pedido-asignado", { replace: true });
     } catch (err) {
-      alert(err.message || "Error al tomar el pedido");
+      setActionError(err.message || "Error al tomar el pedido");
     } finally {
       setAssigning(false);
     }
@@ -330,7 +376,7 @@ const PedidosPorEntregar = () => {
   }, [orders, search]);
 
   const totalUnits = visibleOrders.reduce(
-    (sum, order) => sum + Number(order.total_items || 0),
+    (sum, order) => sum + extractOrderUnits(order),
     0
   );
 
@@ -339,7 +385,7 @@ const PedidosPorEntregar = () => {
       <div ref={containerRef} className="space-y-6">
         <PageHeader
           title="Pedidos por entregar"
-          description="Pedidos pagados sin asignar listos para tomar."
+          description="Pedidos pagados y cocinados listos para tomar."
           meta="Reparto"
         />
         <Panel contentClassName="p-0">
@@ -407,11 +453,18 @@ const PedidosPorEntregar = () => {
     bcvRate
   );
 
+  const rawSelectedDistance =
+    selectedOrder?.distance_km !== undefined &&
+    selectedOrder?.distance_km !== null &&
+    String(selectedOrder.distance_km).trim() !== ""
+      ? Number(selectedOrder.distance_km)
+      : selectedPricingBase?.distanceKm;
+
   return (
     <div ref={containerRef} className="space-y-6">
       <PageHeader
         title="Pedidos por entregar"
-        description="Pedidos pagados disponibles que aún no tienen repartidor asignado."
+        description="Pedidos pagados y cocinados disponibles sin repartidor asignado."
         meta="Reparto"
         actions={
           <StatusPill tone={orders.length ? "success" : "neutral"}>
@@ -434,6 +487,15 @@ const PedidosPorEntregar = () => {
         </Panel>
       ) : null}
 
+      {actionError ? (
+        <Panel>
+          <div className="flex items-center gap-2 text-sm text-destructive">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </div>
+        </Panel>
+      ) : null}
+
       {loading ? (
         <LoadingState label="Cargando pedidos disponibles…" rows={6} />
       ) : error ? (
@@ -442,8 +504,8 @@ const PedidosPorEntregar = () => {
         <Panel contentClassName="p-0">
           <EmptyState
             icon={MapPin}
-            title="No hay pedidos sin asignar por ahora"
-            description="Cuando entren nuevos pedidos pagados y libres, aparecerán acá."
+            title="No hay pedidos pagados y cocinados disponibles"
+            description="Cuando entren nuevos pedidos pagados, cocinados y libres, aparecerán acá."
           />
         </Panel>
       ) : (
@@ -452,7 +514,7 @@ const PedidosPorEntregar = () => {
           description={
             search
               ? `${visibleOrders.length} de ${orders.length} pedidos`
-              : "Solo órdenes pagadas sin repartidor asignado."
+              : "Solo órdenes pagadas y cocinadas sin repartidor asignado."
           }
           action={
             <div className="relative">
@@ -511,7 +573,9 @@ const PedidosPorEntregar = () => {
                       ? computeAmountInCurrency(order, order.delivery_fee, "VES", bcvRate)
                       : Number(pricingBs.deliveryFee);
                   const distVal =
-                    order.distance_km !== undefined && order.distance_km !== null
+                    order.distance_km !== undefined &&
+                    order.distance_km !== null &&
+                    String(order.distance_km).trim() !== ""
                       ? order.distance_km
                       : pricingBase.distanceKm;
 
@@ -534,8 +598,10 @@ const PedidosPorEntregar = () => {
                           </span>
                           <span className="block text-xs text-muted-foreground">
                             {formatDateTime(order.created_at)} · Cocina:{" "}
-                            {order.kitchen_status || "pendiente"}
-                            {distVal !== null ? ` · ${distVal} km desde centro Valencia` : ""}
+                            {order.kitchen_status || "cocinado"}
+                            {distVal !== null && distVal !== undefined
+                              ? ` · ${distVal} km desde centro Valencia`
+                              : ""}
                             {" · Delivery: "}
                             {formatMoney(feeVal, orderCurrency)} ({formatMoney(feeBs, "VES")})
                           </span>
@@ -550,13 +616,15 @@ const PedidosPorEntregar = () => {
               </ul>
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-muted/30 px-5 py-2.5 text-xs text-muted-foreground">
                 <span>{visibleOrders.length} pedidos visibles</span>
-                <span>
-                  {formatNumber(totalUnits, {
-                    minimumFractionDigits: 0,
-                    maximumFractionDigits: 0,
-                  })}{" "}
-                  unidades en total
-                </span>
+                {totalUnits > 0 ? (
+                  <span>
+                    {formatNumber(totalUnits, {
+                      minimumFractionDigits: 0,
+                      maximumFractionDigits: 0,
+                    })}{" "}
+                    unidades en total
+                  </span>
+                ) : null}
               </div>
             </>
           )}
@@ -573,7 +641,7 @@ const PedidosPorEntregar = () => {
               Orden #{selectedOrder?.order_number ?? selectedOrder?.order_id}
             </DialogTitle>
             <DialogDescription className="leading-6">
-              Cocina: {selectedOrder?.kitchen_status || "pendiente"} · Pago:{" "}
+              Cocina: {selectedOrder?.kitchen_status || "cocinado"} · Pago:{" "}
               {selectedOrder?.payment_status || "pagada"}
             </DialogDescription>
           </DialogHeader>
@@ -584,6 +652,12 @@ const PedidosPorEntregar = () => {
             <ErrorState message={detailError} />
           ) : (
             <div className="space-y-4">
+              {actionError ? (
+                <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                  {actionError}
+                </p>
+              ) : null}
+
               <div className="space-y-1.5 rounded-lg border border-border/70 p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
@@ -616,8 +690,10 @@ const PedidosPorEntregar = () => {
                   {
                     label: "Distancia Valencia",
                     value:
-                      selectedOrder?.distance_km ?? selectedPricingBase?.distanceKm
-                        ? `${selectedOrder?.distance_km ?? selectedPricingBase?.distanceKm} km`
+                      rawSelectedDistance !== null &&
+                      rawSelectedDistance !== undefined &&
+                      Number.isFinite(Number(rawSelectedDistance))
+                        ? `${Number(rawSelectedDistance)} km`
                         : "—",
                   },
                   {
@@ -698,7 +774,7 @@ const PedidosPorEntregar = () => {
                 )}
               </div>
 
-              {selectedOrder && !selectedOrder.driver_user_id ? (
+              {selectedOrder && !hasAssignedDriver(selectedOrder) ? (
                 <div className="flex justify-end pt-2">
                   <Button
                     type="button"
@@ -722,4 +798,4 @@ const PedidosPorEntregar = () => {
   );
 };
 
-export default PedidosPorEntregar;   
+export default PedidosPorEntregar;
