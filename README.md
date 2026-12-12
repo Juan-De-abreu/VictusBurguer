@@ -38,6 +38,7 @@ Sitio web responsive de restaurante **Victu's Burgers** con menú hamburguesa m�
 
 # Actualizaciones
 ### 11/12/2026
+- Correcion de logica tras ordenes (cliente->pedido->cocina->uber->cliente->factura->pagoUber)
 - Refactorización y globalización de las paginas de las comidas y categoria
 - Corrección de errores en seguridad 
 - Calculo realista del uber dependiendo de la zona ubicada el cliente y las sucursales disponibles
